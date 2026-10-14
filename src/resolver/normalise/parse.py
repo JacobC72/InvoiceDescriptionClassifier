@@ -56,6 +56,10 @@ class ParsedLine:
     external: bool = False
     code_tokens: list[str] = field(default_factory=list)  # look like supplier codes
     corrections: dict[str, str] = field(default_factory=dict)  # typo -> catalogue word
+    # Filled only by LLM extraction (resolver.llm.extract.merge):
+    range_hint: str | None = None
+    supplier_hint: str | None = None
+    llm_is_door: bool | None = None
 
 
 def normalise_text(text: str) -> str:

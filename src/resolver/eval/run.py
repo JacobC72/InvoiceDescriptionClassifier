@@ -44,6 +44,7 @@ from resolver.gold.schema import (
     latest_labels,
     read_jsonl,
 )
+from resolver.llm.matchers import LLMExtractMatcher, LLMJudgeMatcher
 from resolver.retrieve.embeddings import FastEmbedder
 from resolver.retrieve.hybrid import HybridMatcher
 
@@ -57,6 +58,11 @@ SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {
     "b2_bm25": BM25Matcher,
     "b3_hybrid_no_dense": HybridMatcher,
     "b3_hybrid": lambda catalogue: HybridMatcher(catalogue, FastEmbedder()),
+}
+# Paid (API) systems: never part of "all"; run explicitly, budget-guarded and cached.
+LLM_SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {
+    "b4_llm_extract": LLMExtractMatcher,
+    "b5_llm_judge": LLMJudgeMatcher,
 }
 
 
@@ -166,6 +172,24 @@ def evaluate(
     return report, cases, effective
 
 
+def llm_summary(matcher: Matcher) -> dict[str, object] | None:
+    """Spend, cache and fallback counts for LLM-backed matchers (None otherwise)."""
+    llm = getattr(matcher, "llm", None)
+    if llm is None:
+        return None
+    base = getattr(matcher, "base", None)
+    return {
+        "model": llm.settings.model,
+        "api_calls": llm.calls,
+        "cache_hits": llm.cache_hits,
+        "run_spend_usd": llm.budget.run_spend,
+        "total_spend_usd": llm.budget.total_spend(),
+        "fallbacks": getattr(matcher, "fallbacks", 0),
+        "extract_fallbacks": getattr(base, "fallbacks", None),
+        "last_error": getattr(matcher, "last_error", None) or getattr(base, "last_error", None),
+    }
+
+
 def log_to_mlflow(report: dict[str, object], run_dir: Path, catalogue_sha: str) -> None:
     import mlflow  # optional: uv sync --group tracking
 
@@ -241,7 +265,7 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--system", choices=[*SYSTEMS, "all"], default="all")
+    parser.add_argument("--system", choices=[*SYSTEMS, *LLM_SYSTEMS, "all"], default="all")
     parser.add_argument("--target", type=float, default=0.98)
     parser.add_argument("--include-test", action="store_true")
     parser.add_argument("--publish", action="store_true")
@@ -264,10 +288,19 @@ def main() -> None:
     names = list(SYSTEMS) if args.system == "all" else [args.system]
     reports = []
     for name in names:
-        matcher = SYSTEMS[name](catalogue)
+        matcher = {**SYSTEMS, **LLM_SYSTEMS}[name](catalogue)
         report, cases, effective = evaluate(matcher, gold, args.target, args.include_test)
         report["n_labelled"] = len(gold)
         report["catalogue_sha256"] = catalogue_sha
+        llm_report = llm_summary(matcher)
+        if llm_report:
+            report["llm"] = llm_report
+            print(f"  LLM: {llm_report}")
+            if llm_report["last_error"]:
+                print(
+                    "  WARNING: some lines fell back to rules-only, so these numbers are NOT "
+                    f"a clean LLM result. Last error: {llm_report['last_error']}"
+                )
         run_dir = RUNS_DIR / f"{datetime.now(UTC):%Y%m%dT%H%M%S}_{name}"
         run_dir.mkdir(parents=True, exist_ok=True)
         (run_dir / "metrics.json").write_text(json.dumps(report, indent=2, default=str))

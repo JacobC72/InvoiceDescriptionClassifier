@@ -1,0 +1,79 @@
+"""Matchers that add LLM stages on top of hybrid retrieval.
+
+    b4_llm_extract: rule parse + LLM extraction (merged) -> hybrid retrieval
+    b5_llm_judge:   b4 -> LLM judge over the top 10 (choose one, or NONE)
+
+Both degrade gracefully: if the LLM fails, refuses, is unreachable or the budget is spent,
+they return the rules-only ranking and count the fallback, so a run never dies halfway.
+"""
+
+import anthropic
+import pandas as pd
+
+from resolver.eval.types import Ranked
+from resolver.llm.budget import BudgetExceededError
+from resolver.llm.client import LLMClient, LLMError
+from resolver.llm.extract import extract, merge
+from resolver.llm.judge import NONE, judge
+from resolver.normalise.parse import parse_line
+from resolver.retrieve.hybrid import HybridMatcher
+
+LLM_FAILURES = (LLMError, BudgetExceededError, anthropic.APIError)
+
+# Judge confidence -> score on a 0-1 scale (thresholds are fitted on dev in phase 5).
+CONFIDENCE_SCORE = {"high": 0.95, "medium": 0.7, "low": 0.4}
+NONE_SCORE = 0.05
+
+
+class LLMExtractMatcher:
+    name = "b4_llm_extract"
+
+    def __init__(self, catalogue: pd.DataFrame, llm: LLMClient | None = None) -> None:
+        self.hybrid = HybridMatcher(catalogue)
+        self.llm = llm or LLMClient()
+        self.vocabulary = tuple(sorted(catalogue["range_name"].dropna().unique()))
+        self.fallbacks = 0
+        self.last_error: str | None = None
+
+    def rank(self, text: str, k: int = 20) -> list[Ranked]:
+        parsed = parse_line(text)
+        try:
+            parsed = merge(parsed, extract(self.llm, text, self.vocabulary))
+        except LLM_FAILURES as e:
+            self.fallbacks += 1
+            self.last_error = f"{type(e).__name__}: {e}"
+        return self.hybrid.rank_parsed(parsed, k)
+
+
+class LLMJudgeMatcher:
+    name = "b5_llm_judge"
+
+    def __init__(
+        self, catalogue: pd.DataFrame, llm: LLMClient | None = None, top_n: int = 10
+    ) -> None:
+        self.llm = llm or LLMClient()
+        self.base = LLMExtractMatcher(catalogue, self.llm)
+        self.catalogue = catalogue.set_index("code", drop=False)
+        self.top_n = top_n
+        self.fallbacks = 0
+        self.last_error: str | None = None
+
+    def rank(self, text: str, k: int = 20) -> list[Ranked]:
+        ranked = self.base.rank(text, k)
+        if not ranked:
+            return ranked
+        shortlist = ranked[: self.top_n]
+        try:
+            decision = judge(self.llm, text, self.catalogue.loc[[r.code for r in shortlist]])
+        except LLM_FAILURES as e:
+            self.fallbacks += 1
+            self.last_error = f"{type(e).__name__}: {e}"
+            return ranked
+        # Re-score so thresholds act on the judge's confidence; keep the rest as a tail
+        # (still useful for REVIEW suggestions and top-k metrics).
+        n = len(ranked)
+        tail = [Ranked(code=r.code, score=0.01 * (1 - i / n)) for i, r in enumerate(ranked)]
+        if decision.choice == NONE:
+            return [Ranked(code=r.code, score=min(r.score, NONE_SCORE)) for r in tail]
+        chosen = Ranked(code=decision.choice, score=CONFIDENCE_SCORE[decision.confidence])
+        return [chosen, *[r for r in tail if r.code != decision.choice][: k - 1]]

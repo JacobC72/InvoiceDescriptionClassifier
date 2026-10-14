@@ -16,6 +16,7 @@ import re
 
 import numpy as np
 import pandas as pd
+from rapidfuzz import fuzz
 
 from resolver.baselines.bm25 import BM25, tokenize
 from resolver.eval.types import Ranked
@@ -70,6 +71,14 @@ def attribute_score(p: dict[str, object], q: ParsedLine) -> float:
     for word, supplier in SUPPLIER_WORDS.items():
         if re.search(rf"\b{word}\b", q.text):
             s += 2 if p["supplier"] == supplier else -2
+    # Hints from LLM extraction (absent in the rules-only path).
+    if q.range_hint:
+        rng = str(p["range_name"] or "").lower()
+        hint = q.range_hint.lower()
+        if rng and fuzz.token_set_ratio(hint, rng) >= 90:
+            s += 3
+    if q.supplier_hint and not any(re.search(rf"\b{w}\b", q.text) for w in SUPPLIER_WORDS):
+        s += 2 if p["supplier"] == q.supplier_hint else -2
     return s
 
 
@@ -125,7 +134,9 @@ class HybridMatcher:
         return np.flatnonzero(mask), True
 
     def rank(self, text: str, k: int = 20) -> list[Ranked]:
-        parsed = parse_line(text)
+        return self.rank_parsed(parse_line(text), k)
+
+    def rank_parsed(self, parsed: ParsedLine, k: int = 20) -> list[Ranked]:
         exact = [
             self.code_index[key]
             for key in (re.sub(r"[^a-z0-9]", "", t) for t in parsed.code_tokens)

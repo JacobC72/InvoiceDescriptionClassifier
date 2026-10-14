@@ -174,17 +174,33 @@ Estimates assume one person working part-time. Each phase ends with something de
   revisited with more labels (and as a fallback when the size gate fails).
 
 ### Phase 4 — LLM extraction, reranking, LLM judge (3–4 days)
-- [ ] LLM client: Anthropic SDK, structured output into a Pydantic schema, retries, timeout,
-      validation, **disk cache**, per-call token/£ logging, and a **budget guard** (hard stop
-      at a configured £ cap, read from config, defaulting well under £10).
-- [ ] `prompts/extract_v1.md` with few-shot examples from dev; prompts versioned and
-      evaluated like code.
-- [ ] Small CPU cross-encoder reranker over top-20.
-- [ ] LLM judge (top-k + NONE) on the REVIEW slice only.
-- [ ] Ablations: retrieval only / + reranker / + LLM extraction / + LLM judge / Haiku vs
-      local Ollama model / B8 full-catalogue-in-prompt (on a sample only, to protect the budget).
-- **Exit:** leaderboard v1 with £ and latency columns; chosen default pipeline; spend so far
-  logged in `docs/results.md`.
+- [x] `resolver.llm.client`: Anthropic SDK (`messages.parse` → Pydantic), Claude Haiku 5.5
+      at effort `low`, timeout + SDK retries, system-prompt caching, explicit handling of
+      refusals / truncation / missing credentials.
+- [x] **Disk cache** (SQLite) keyed on model + prompt version + system + input + schema:
+      re-runs are free; a prompt change re-queries only what changed.
+- [x] **Budget guard**: persistent spend ledger; *worst-case* cost checked **before** every
+      call against a project cap ($4 default, under the $5 prepaid credit) and a per-run cap
+      ($1). `uv run python -m resolver.llm.spend` shows spend vs caps.
+- [x] `prompts/extract_v1.md` + `DoorExtraction` schema; PII scrubbed before sending; merge
+      policy: rules win on size / stated FD / codes, LLM fills unknowns and adds range-name,
+      supplier, is-door, external and bespoke judgements. Few-shot examples are synthetic
+      (no invoice text, no dev/test leakage).
+- [x] LLM judge (`prompts/judge_v1.md`): choose among top-10 or NONE, with the choice
+      constrained by a per-request enum of candidate codes; confidence → score.
+- [x] Matchers `b4_llm_extract`, `b5_llm_judge`: **opt-in only** (never in a default run),
+      fall back to rules-only on any LLM failure, and the eval report prints spend, cache
+      hits, fallbacks and the last error.
+- [x] Tests with a fake Messages API (no network, no spend): caching, both caps, refusal and
+      truncation, PII scrubbing, merge policy, enum-constrained judge, graceful fallback.
+- [ ] **First paid run** (needs `ANTHROPIC_API_KEY`): `b4` and `b5` on dev. Expected cost is
+      well under $0.10 for the current dev labels.
+- [ ] Iterate prompts on dev failures (bump `PROMPT_VERSION`, re-run: only changed calls cost).
+- [ ] Ablations: Haiku vs a local Ollama model; full catalogue in the prompt on a sample.
+- [ ] Batch API pre-fill for large runs (50% cheaper) if spend ever matters.
+- (Cross-encoder reranker: deferred. Retrieval top-20 is already ~100% on dev; judge first.)
+- **Exit:** leaderboard v1 with $ and latency columns; chosen default pipeline. **Blocked on
+  more dev labels** (currently 47/250) for numbers worth comparing.
 
 ### Phase 5 — Calibration & decision policy (1–2 days)
 - [ ] Temperature/isotonic calibration of reranker scores on dev.
@@ -214,7 +230,19 @@ Estimates assume one person working part-time. Each phase ends with something de
 ### Phase 9 — Future (needs a small GPU budget, e.g. Vast.ai)
 - Fine-tune larger embedders/rerankers (Qwen3-0.6B/4B class) or a small LLM for extraction;
   distil from an LLM teacher over all historical lines.
-- Extend the catalogue to ironmongery (locks, handles, hinges).
+
+### Catalogue roadmap (decided 14 Oct 2026: v1 frozen for this evaluation)
+Catalogue v1 stays frozen so gold labels and metrics are comparable. Expansion is planned
+as separate versions, each with its own before/after numbers:
+- **v2 doors:** LPD legacy ranges and codes found while labelling (Miami, Majestic
+  `MAJOAK33`, London Glazed `WFLONG30`, ...), JB Kind, Deanta pairs / bi-folds (trade portal
+  or manual entry), optionally external doors as a separate scope.
+- **v3 ironmongery:** hinges, locks, latches, handles (about half of all invoice lines).
+  Needs new scrapers, an attribute schema per product family (finish, size, pack quantity),
+  and router-level separation from doors.
+- **Process for each version:** bump `CATALOGUE_VERSION`. Re-queue gold items labelled
+  `not_in_catalogue` for review (labels store the catalogue hash they were made against).
+  Report coverage and accuracy before and after.
 
 ### Phase 8 — Monitoring & write-up (1–2 days)
 - [ ] Structured logging + tracing; a metrics page (ASSIGN / REVIEW / NO_MATCH rates,

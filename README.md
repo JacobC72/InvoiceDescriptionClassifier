@@ -44,10 +44,24 @@ uv run python -m resolver.gold.sample         # draw the gold set (needs the pri
 uv run --group tools streamlit run tools/label_app.py   # label it (see eval/LABELLING_GUIDELINES.md)
 ```
 
+LLM stages (Claude Haiku 5.5; optional, budget-capped, cached):
+
+```bash
+cp .env.example .env                 # then paste your key: ANTHROPIC_API_KEY=...
+uv run python -m resolver.eval.run --system b4_llm_extract   # LLM extraction + hybrid
+uv run python -m resolver.eval.run --system b5_llm_judge     # + LLM judge over top 10
+uv run python -m resolver.llm.spend  # spend so far vs the caps
+```
+
+Paid systems never run as part of the default evaluation. A hard budget guard refuses any
+call that could push spend past `RESOLVER_LLM_BUDGET_TOTAL_USD` (default $4) or
+`RESOLVER_LLM_BUDGET_PER_RUN_USD` (default $1), and every response is cached on disk, so a
+re-run costs nothing.
+
 ## Repository layout
 
 ```
-src/resolver/           v2 package (catalogue/, gold/, baselines/)
+src/resolver/           v2 package (catalogue/, gold/, baselines/, normalise/, retrieve/, llm/, eval/)
 catalogue/              door catalogue v1 (3,822 variants) + manifest + data card
 tests/                  v2 tests + characterisation tests of the v1 parser + a PII guard
 docs/                   audit, research, plan
