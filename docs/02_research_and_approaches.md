@@ -59,10 +59,10 @@ Ordered from simplest to most sophisticated. Each becomes a row in the evaluatio
 | **B8** | LLM with the full catalogue in context | Very simple, strong if the catalogue is small | Doesn't scale; cost grows with catalogue size |
 | **B9** | **Distilled** fine-tuned bi-encoder + cross-encoder, trained on LLM-teacher labels and human feedback | Cheap, fast, private, no API at inference | Needs the labelled set and a retraining pipeline |
 
-**Recommended design under the CPU / £0 constraint: rule-based parser → B4 hybrid retrieval
-→ B5 small cross-encoder → calibrated three-way decision.** B6/B7 (LLM) are measured as
-optional ablations on the hard slice. B9 (fine-tuning the small models on CPU) is the main
-lever for improvement. Every number in that sentence
+**Recommended design (CPU + about £10 of API): rule-based parser + B6 LLM extraction → B4
+hybrid retrieval → B5 small cross-encoder → calibrated three-way decision, with B7 LLM judge
+on the REVIEW slice.** Every component still has to beat the version without it on the
+leaderboard. B9 (CPU fine-tuning of the small models) is the next lever. Every number in that sentence
 should be justified with data from the evaluation harness. Don't assume it.
 
 ## 4. Target architecture
@@ -84,8 +84,9 @@ invoice line
 [3] Route       service line (delivery/fitting/fee) │ product line │ multi-product kit
    │            (v1 TF-IDF SVM is a perfectly good router: cheap, about 97%)
    ▼
-[4] Extract     default: rule-based parser attributes (CPU, free)
-   │            optional: LLM → JSON schema (Pydantic), enums constrained to catalogue values
+[4] Extract     LLM → JSON schema (Pydantic), enums constrained to catalogue values,
+   │            merged with the rule-based parser (rules win on dimensions)
+   │            fallback: parser-only if the LLM fails, times out, or the budget is spent
    ▼
 [5] Retrieve    hybrid BM25 + dense, attribute filters/boosts → top-20 candidates
    ▼
@@ -155,9 +156,10 @@ precision.
 
 ## 7. Model choices (to be decided by evaluation, not up front)
 
-**Constraints:** CPU only, about £0 budget. The default pipeline must run with **no LLM and
-no GPU**. LLM stages are optional plug-ins, evaluated as ablations. In an interview, this
-becomes a cost/latency design decision rather than a limitation.
+**Constraints:** CPU only, and a **hard £10 cap on API spend for the whole project**. The
+LLM is a core component, used for structured extraction and as the judge on ambiguous
+cases. Every stage around it runs on CPU, and the pipeline degrades gracefully to
+retrieval + reranker if the LLM is unavailable or the budget is spent.
 
 - **Embeddings (CPU):** small models only. Start with `bge-small-en-v1.5` / `all-MiniLM-L6-v2`,
   with `Qwen3-Embedding-0.6B` as the largest that's comfortable on CPU. The catalogue is
@@ -169,14 +171,20 @@ becomes a cost/latency design decision rather than a limitation.
 - **Fine-tuning on CPU is feasible at this scale.** MiniLM-sized bi-encoders and
   cross-encoders on a few thousand (description, product) pairs train in minutes to an hour.
   Larger models or LLM fine-tuning can move to rented GPUs (e.g. Vast.ai) later.
-- **LLM (optional):**
-  - *Development time:* use the Claude subscription through Claude Code to speed up
-    labelling, write few-shot examples, and review failure tables. This costs nothing extra
-    but is not part of the product.
-  - *Runtime ablation:* the Claude API is billed separately from the subscription. If tried at
-    all, use Haiku 5.5 (`claude-haiku-5-5`) on the escalated slice of the ~2k door lines,
-    cached, so a full eval run costs pennies. The free alternative is a small local model
-    through Ollama on CPU (slow, but fine for offline batch).
+- **LLM (core): Claude Haiku 5.5 (`claude-haiku-5-5`)** through the Anthropic API (prepaid
+  credits, billed separately from the Claude subscription).
+  - *Extraction:* free text → Pydantic schema with enums constrained to catalogue values.
+  - *Judge:* picks from the top-k candidates or returns NONE, only on the REVIEW slice.
+  - *Cost control:* a disk cache keyed on (normalised line, prompt version, model), so each
+    unique line is paid for once per prompt version. A **budget guard** logs token cost per
+    call and refuses calls once spend reaches a set cap (e.g. £3 per run, £8 total). Batch
+    API and prompt caching for the fixed system prompt.
+  - *Scale:* about 2k unique door lines × a few hundred tokens each is pennies per full pass.
+    Most of the £10 is headroom for prompt iteration.
+  - *Development time:* Claude Code (subscription) for labelling help and failure review, at
+    no extra cost.
+  - *Free comparison:* a small local model through Ollama on CPU as an ablation ("hosted vs
+    local LLM").
 - **Index:** the catalogue is small, so use in-memory numpy/FAISS or LanceDB. A vector-DB
   server would be over-engineering here, and saying so is a good point to make in interview.
 

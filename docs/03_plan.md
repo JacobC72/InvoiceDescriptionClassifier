@@ -15,8 +15,8 @@ invoices for analytics.
 | Coverage: % of door lines coded automatically, with ≥98% of those codes correct | ≥ 60% |
 | Top-3 accuracy (lines that have a catalogue code), so REVIEW is one click | ≥ 95% |
 | NO_MATCH F1 (bespoke / uncatalogued lines) | ≥ 0.85 |
-| p95 latency, single line, cache miss, **CPU** | < 300 ms (default pipeline, no LLM) |
-| Cost | £0 at runtime for the default pipeline |
+| p95 latency, single line, cache miss, CPU | < 300 ms without LLM / < 3 s with LLM stages |
+| Cost | Whole project ≤ £10 API spend (hard-capped in code); report £ per 1,000 lines |
 | Every number above beats the strongest baseline, with confidence intervals reported | — |
 
 ### Principles
@@ -28,9 +28,9 @@ invoices for analytics.
    B0 is the keyword rules, and B1 is the ProductMatcher rapidfuzz matcher.
 6. **Doors first.** That's where the catalogue and the v1 work are. Ironmongery comes later,
    once the door pipeline is proven.
-7. **CPU only, about £0.** No GPU is available. The default pipeline uses no LLM and runs on
-   a laptop CPU. LLM stages are optional ablations, and GPU work is deferred to a later
-   phase on rented hardware.
+7. **CPU only, ≤ £10 of API.** No GPU is available. The LLM (Claude Haiku via the API) is a
+   core stage, protected by a cache and a hard budget guard, and the pipeline still works
+   without it. GPU work is deferred to a later phase on rented hardware.
 8. **Right-size the infrastructure.** No vector DB server or Kubernetes. Use Docker, FastAPI,
    in-memory index, DuckDB, and MLflow.
 
@@ -130,15 +130,18 @@ Estimates assume one person working part-time. Each phase ends with something de
 - **Exit:** Recall@20 ≥ 95% on dev (if not, fix this before moving on, since recall here caps
   the whole pipeline).
 
-### Phase 4 — Reranking (+ optional LLM ablation) (2–3 days)
-- [ ] Small CPU cross-encoder reranker over top-20; measure CPU latency.
-- [ ] Optional LLM path behind a config flag: Pydantic extraction schema, `extract_v1.md`
-      prompt, client with retries, timeout, JSON validation, cost logging and a disk cache
-      (so any eval run calls the API at most once per unique line). Backends: Claude API
-      (Haiku, pennies) or Ollama (free, CPU).
-- [ ] Ablations: retrieval only / + reranker / + LLM extraction / + LLM judge on the REVIEW slice.
-- **Exit:** leaderboard v1 with cost and latency columns; a default pipeline that runs on
-  CPU with no LLM; a measured answer to "is an LLM worth it here?"
+### Phase 4 — LLM extraction, reranking, LLM judge (3–4 days)
+- [ ] LLM client: Anthropic SDK, structured output into a Pydantic schema, retries, timeout,
+      validation, **disk cache**, per-call token/£ logging, and a **budget guard** (hard stop
+      at a configured £ cap, read from config, defaulting well under £10).
+- [ ] `prompts/extract_v1.md` with few-shot examples from dev; prompts versioned and
+      evaluated like code.
+- [ ] Small CPU cross-encoder reranker over top-20.
+- [ ] LLM judge (top-k + NONE) on the REVIEW slice only.
+- [ ] Ablations: retrieval only / + reranker / + LLM extraction / + LLM judge / Haiku vs
+      local Ollama model / B8 full-catalogue-in-prompt (on a sample only, to protect the budget).
+- **Exit:** leaderboard v1 with £ and latency columns; chosen default pipeline; spend so far
+  logged in `docs/results.md`.
 
 ### Phase 5 — Calibration & decision policy (1–2 days)
 - [ ] Temperature/isotonic calibration of reranker scores on dev.
@@ -194,9 +197,10 @@ is future work.
 ## 5. Decisions (14 Oct 2026)
 1. **Deanta codes:** no public codes exist (and they'd be arbitrary anyway), so use
    deterministic keys built from attributes.
-2. **Compute and budget:** CPU only, about £0. No LLM in the default pipeline. LLM use is
-   optional, and the free route is Claude Code during development. API or Ollama only as a
-   cached ablation.
+2. **Compute and budget:** CPU only. The LLM stays in as a core component (AI-engineering
+   focus): Claude Haiku through the API, with a **hard £10 project cap**. Prepaid credits with
+   auto-reload off, plus a budget guard in code. Claude Code (subscription) for
+   development-time help.
 3. **Scope:** phases 0–8 on CPU. GPU work (phase 9) is deferred until there's a small
    Vast.ai budget.
 4. **Visibility:** private for now, **public later as a portfolio project**. The
@@ -205,9 +209,11 @@ is future work.
 ## 6. Pre-publication checklist
 - [ ] No raw invoice data in the repo **or in its git history** (`git log --all -- data/` is
       empty; otherwise rewrite history with `git filter-repo` before making it public).
-  *Checked 14 Oct 2026: `data/` was never committed. The only tracked CSV with invoice text is
-  `notebooks/clusters.csv`, and it is already in history, so remove it from history (not just
-  the working tree) before going public.*
+  *Done 14 Oct 2026: `notebooks/clusters.csv` (street addresses) and
+  `app/model/invoice_classifier.pkl` (a street name in its TF-IDF vocabulary) were removed
+  from all history with `git filter-repo`. A full history scan is clean. Before going public,
+  delete and recreate the GitHub repo (or ask GitHub support to purge cached views), because
+  GitHub can keep old commits reachable by hash after a force-push.*
 - [ ] `clusters.csv` and any notebook outputs scrubbed of addresses, names, phones and emails;
       add a PII scan test to CI (regex for emails, UK phones, postcodes).
 - [ ] Gold set: either kept private, or published as descriptions only after PII scrubbing
