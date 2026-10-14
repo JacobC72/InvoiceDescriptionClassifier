@@ -35,6 +35,17 @@ Only a line that leaves *no* way to narrow it to a handful of products is `too_v
 | ≈ alternatives | Other products that fit the text **equally** well. Tick ✔ on your best guess and ≈ on the rest, and set confidence to *unsure*. These are the lines a good system should send to REVIEW. |
 | NO_MATCH | Nothing ticked + a reason (below). |
 
+### ✔ versus ≈ (read this before ambiguous lines)
+- **Exactly one ✔ per product on the line.** Several ✔ means the line sold several *different*
+  products, and a system will only be scored correct if it returns all of them. **Never use a
+  second ✔ to express "it could be either"**: that is what ≈ is for.
+- **≈ test:** *if the system picked this product, would I count it as correct?* Yes → ≈.
+  No → leave it unticked. An alternative that staff would have written out if it were the
+  case ("frosted", "FD30") is not ≈. Its absence from the line is evidence against it.
+- Variants that differ only in thickness are almost always the **fire vs non-fire** pair
+  (e.g. `PFOMEX24` 35 mm vs `PFOMEXFC24` 44 mm FD30, same title). Check the FD column in the
+  app and apply rule 2.
+
 ### NO_MATCH reasons
 - **bespoke_size**: altered, cut down, or made to measure ("cut down to 1220", "altered to
   1840 high"), or a size that doesn't exist for that range. *A real door with a non-catalogue
