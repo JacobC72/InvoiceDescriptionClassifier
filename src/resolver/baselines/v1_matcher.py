@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from legacy.product_matcher.src.match import find_hierarchical_match
+from resolver.eval.types import Ranked
 
 # Same stop words v1 used to build "Model_Keywords" from a product title.
 _V1_STOP_WORDS = {
@@ -59,6 +60,19 @@ class V1Result:
     @property
     def top_score(self) -> float | None:
         return self.scores[0] if self.scores else None
+
+
+class V1Matcher:
+    """B1 behind the common Matcher interface. Scores are v1's 0-100 heuristic."""
+
+    name = "b1_v1_matcher"
+
+    def __init__(self, catalogue: pd.DataFrame) -> None:
+        self.frame = to_v1_frame(catalogue)
+
+    def rank(self, text: str, k: int = 20) -> list[Ranked]:
+        result = v1_top_k(text, self.frame, k)
+        return [Ranked(code=c, score=s) for c, s in zip(result.codes, result.scores, strict=True)]
 
 
 def v1_top_k(text: str, v1_frame: pd.DataFrame, k: int = 5) -> V1Result:

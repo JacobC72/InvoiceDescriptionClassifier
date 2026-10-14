@@ -45,6 +45,9 @@ dev = [
 tools = [
     "streamlit>=1.65.0",
 ]
+tracking = [
+    "mlflow>=3.17.1",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -74,6 +77,6 @@ files = ["src", "tests"]
 exclude = ["^legacy/"]
 
 [[tool.mypy.overrides]]
-module = ["legacy.*", "rapidfuzz.*"]
+module = ["legacy.*", "rapidfuzz.*", "mlflow", "mlflow.*", "sklearn.*"]
 ignore_missing_imports = true
 follow_imports = "skip"

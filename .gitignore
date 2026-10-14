@@ -24,3 +24,6 @@ __pycache__/
 
 # --- Gold set: contains invoice text. NEVER commit. ---
 eval/gold/
+eval/runs/
+mlflow.db
+mlartifacts/

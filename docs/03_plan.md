@@ -123,10 +123,17 @@ Estimates assume one person working part-time. Each phase ends with something de
   (% of door lines that have a true code).
 
 ### Phase 2 — Eval harness + baselines (2–3 days)
-- [ ] `metrics.py` with bootstrap CIs; `run_eval.py` logs to MLflow and writes a failure table.
-- [ ] B0 rules, B1 **v1 ProductMatcher as-is** (first ever accuracy number for it, plus its
-      precision–coverage curve using its score as confidence), B2 BM25.
-- [ ] Re-evaluate the v1 classifier honestly: rules-only baseline, macro-F1, deduplicated test set.
+- [x] `resolver.eval.metrics`: top-k (strict / acceptable incl. ≈), MRR, precision–coverage
+      curve, NO_MATCH P/R/F1, occurrence-weighted top-1, bootstrap CIs, slice tables.
+- [x] `resolver.eval.run`: common `Matcher` interface; ASSIGN threshold chosen on **dev** and
+      applied to test; test only with `--include-test`; failure table with outcome taxonomy
+      (correct/wrong assign, assigned-a-NO_MATCH-line, held back, retrieval miss); optional
+      MLflow logging (SQLite backend, `--group tracking`); `--publish` → `docs/results.md`.
+- [x] Baselines: B0 exact supplier code, B1 **v1 ProductMatcher as-is**, B2 BM25.
+- [x] v1 classifier re-evaluated honestly → `docs/v1_classifier_audit.md` (rules-only
+      baseline, macro-F1, unseen-text subset, non-circular subset; BERT errors recovered from
+      its saved artefact).
+- [ ] Publish leaderboard v0 once dev labels are complete (`resolver.eval.run --publish`).
 - **Exit:** leaderboard v0 in `docs/results.md`. Everything after this is measured against it.
 
 ### Phase 3 — Normaliser + hybrid retrieval (2–3 days)

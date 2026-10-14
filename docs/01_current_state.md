@@ -91,7 +91,9 @@ went from 0.118 to 0.047).
 ### 3.3 Assessment
 - **The evaluation is mostly circular.** 81% of test labels are exactly the keyword-rule
   output, so 97% largely measures agreement with the rules. The rules were never scored as
-  a baseline.
+  a baseline. **Re-measured** (`docs/v1_classifier_audit.md`): rules alone score 81.0%. On
+  the 276 test lines the rules did *not* label (the only non-circular subset), the
+  models drop to **90.2% (SVM) / 90.9% (BERT)**, CIs about ±3.5 pt. That's the honest headline.
 - **There's leakage through repeated text.** 24% of test rows have an exact-duplicate
   description in train. The invoice-level split doesn't prevent this.
 - **Some labels are wrong**, e.g. *"[invoice line removed]"* (a paint) is
@@ -99,8 +101,10 @@ went from 0.118 to 0.047).
 - **Fire doors were filed under "Other".** The keyword rule `"fd30" → Other` sent 382
   door-sized lines (mostly FD30 internal doors) to "Other", so the v1 matcher, which only ran on
   "Internal Door" lines, never saw them.
-- **BERT ≈ SVM** (0.14 pt gap, within the ±0.9 pt 95% CI). The task is lexically
-  separable, so TF-IDF is enough.
+- **BERT ≈ SVM** on every subset: 97.4 vs 97.3% overall, 96.7 vs 96.5% on unseen text,
+  90.9 vs 90.2% where the rules didn't decide, with all CIs overlapping. The task is lexically
+  separable, so TF-IDF is enough. (BERT's much higher macro-F1 on unseen text is one Delivery
+  line, n=1: noise, not generalisation.)
 - **Silhouette was the wrong yardstick** for embeddings that need to match descriptions to
   products. Recall@k against labelled pairs is what matters.
 - **Good parts:** the invoice-level split, MLflow tracking, saved misclassifications, and a

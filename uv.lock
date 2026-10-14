@@ -1614,6 +1614,9 @@ dev = [
 tools = [
     { name = "streamlit" },
 ]
+tracking = [
+    { name = "mlflow" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1650,6 +1653,7 @@ dev = [
     { name = "ruff", specifier = ">=0.6" },
 ]
 tools = [{ name = "streamlit", specifier = ">=1.65.0" }]
+tracking = [{ name = "mlflow", specifier = ">=3.17.1" }]
 
 [[package]]
 name = "ipykernel"

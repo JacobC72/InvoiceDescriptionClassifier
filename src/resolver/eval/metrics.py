@@ -1,0 +1,245 @@
+"""Metrics for invoice-line -> product-code resolution.
+
+Three questions, answered separately:
+1. Ranking: is the right product near the top? (top-k recall, MRR, on lines that have one)
+2. Deciding: if we auto-ASSIGN everything scoring >= tau, how many lines get coded
+   (coverage) and how many of those codes are right (precision)?
+3. Abstaining: does the system say NO_MATCH for the lines that have no code?
+
+A prediction counts as *acceptable* if it is the labelled product or one of the labeller's
+equally plausible alternatives (≈). *Strict* only accepts the labelled product.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+from resolver.eval.types import Ranked
+from resolver.gold.schema import GoldItem, GoldLabel
+
+
+@dataclass(frozen=True)
+class Case:
+    item: GoldItem
+    label: GoldLabel
+    ranked: list[Ranked]
+
+    @property
+    def is_match(self) -> bool:
+        return self.label.is_match
+
+    @property
+    def gold(self) -> set[str]:
+        return set(self.label.codes)
+
+    @property
+    def acceptable(self) -> set[str]:
+        return set(self.label.codes) | set(self.label.alternatives)
+
+    @property
+    def top(self) -> Ranked | None:
+        return self.ranked[0] if self.ranked else None
+
+    def top_correct(self, strict: bool = False) -> bool:
+        top = self.top
+        return top is not None and top.code in (self.gold if strict else self.acceptable)
+
+
+# ---------- 1. ranking ----------
+
+
+def topk_recall(cases: Sequence[Case], k: int, strict: bool = True) -> float:
+    match = [c for c in cases if c.is_match]
+    if not match:
+        return float("nan")
+    hits = sum(
+        any(r.code in (c.gold if strict else c.acceptable) for r in c.ranked[:k]) for c in match
+    )
+    return hits / len(match)
+
+
+def mrr(cases: Sequence[Case]) -> float:
+    match = [c for c in cases if c.is_match]
+    if not match:
+        return float("nan")
+    total = 0.0
+    for c in match:
+        for rank, r in enumerate(c.ranked, start=1):
+            if r.code in c.gold:
+                total += 1 / rank
+                break
+    return total / len(match)
+
+
+# ---------- 2. deciding: precision / coverage ----------
+
+
+@dataclass(frozen=True)
+class OperatingPoint:
+    threshold: float
+    coverage: float  # share of ALL lines auto-assigned
+    precision: float  # share of assigned lines whose code is acceptable
+    n_assigned: int
+
+
+def assigned(case: Case, threshold: float) -> bool:
+    return case.top is not None and case.top.score >= threshold
+
+
+def point_at(cases: Sequence[Case], threshold: float) -> OperatingPoint:
+    chosen = [c for c in cases if assigned(c, threshold)]
+    correct = sum(c.is_match and c.top_correct() for c in chosen)
+    return OperatingPoint(
+        threshold=threshold,
+        coverage=len(chosen) / len(cases) if cases else float("nan"),
+        precision=correct / len(chosen) if chosen else float("nan"),
+        n_assigned=len(chosen),
+    )
+
+
+def precision_coverage_curve(cases: Sequence[Case]) -> list[OperatingPoint]:
+    """One point per distinct top score, from strictest (highest) threshold down."""
+    scores = sorted({c.top.score for c in cases if c.top is not None}, reverse=True)
+    return [point_at(cases, t) for t in scores]
+
+
+def threshold_for_precision(cases: Sequence[Case], target: float) -> float | None:
+    """Lowest threshold whose ASSIGN precision is still >= target (max coverage).
+
+    Choose this on dev, then apply the same threshold to test.
+    """
+    best: OperatingPoint | None = None
+    for point in precision_coverage_curve(cases):
+        if point.precision >= target and (best is None or point.coverage > best.coverage):
+            best = point
+    return best.threshold if best else None
+
+
+# ---------- 3. abstaining ----------
+
+
+@dataclass(frozen=True)
+class NoMatchScores:
+    precision: float
+    recall: float
+    f1: float
+    support: int
+
+
+def no_match_scores(cases: Sequence[Case], threshold: float) -> NoMatchScores:
+    """A line is predicted NO_MATCH when nothing scores >= threshold."""
+    predicted = [not assigned(c, threshold) for c in cases]
+    actual = [not c.is_match for c in cases]
+    tp = sum(p and a for p, a in zip(predicted, actual, strict=True))
+    fp = sum(p and not a for p, a in zip(predicted, actual, strict=True))
+    fn = sum(a and not p for p, a in zip(predicted, actual, strict=True))
+    precision = tp / (tp + fp) if tp + fp else float("nan")
+    recall = tp / (tp + fn) if tp + fn else float("nan")
+    f1 = (
+        2 * precision * recall / (precision + recall)
+        if tp and not np.isnan(precision + recall)
+        else 0.0
+    )
+    return NoMatchScores(precision, recall, f1, support=sum(actual))
+
+
+# ---------- uncertainty ----------
+
+
+def bootstrap_ci(
+    cases: Sequence[Case],
+    metric: Callable[[Sequence[Case]], float],
+    n: int = 1000,
+    seed: int = 0,
+    alpha: float = 0.05,
+) -> tuple[float, float]:
+    """Percentile bootstrap over gold items."""
+    if not cases:
+        return (float("nan"), float("nan"))
+    rng = np.random.default_rng(seed)
+    values = []
+    for _ in range(n):
+        sample = [cases[i] for i in rng.integers(0, len(cases), len(cases))]
+        value = metric(sample)
+        if not np.isnan(value):
+            values.append(value)
+    if not values:
+        return (float("nan"), float("nan"))
+    lo, hi = np.percentile(values, [100 * alpha / 2, 100 * (1 - alpha / 2)])
+    return (float(lo), float(hi))
+
+
+# ---------- summary ----------
+
+
+def summarise(cases: Sequence[Case], threshold: float | None, ci: bool = True) -> dict[str, object]:
+    match = [c for c in cases if c.is_match]
+    summary: dict[str, object] = {
+        "n_items": len(cases),
+        "n_match": len(match),
+        "n_no_match": len(cases) - len(match),
+        "n_multi_product": sum(len(c.label.codes) > 1 for c in cases),
+        "top1_strict": topk_recall(cases, 1, strict=True),
+        "top1_acceptable": topk_recall(cases, 1, strict=False),
+        "top3": topk_recall(cases, 3),
+        "top5": topk_recall(cases, 5),
+        "top20": topk_recall(cases, 20),
+        "mrr": mrr(cases),
+        "top1_weighted_by_occurrences": _weighted_top1(match),
+    }
+    if ci:
+        summary["top1_acceptable_ci95"] = bootstrap_ci(
+            cases, lambda cs: topk_recall(cs, 1, strict=False)
+        )
+    if threshold is not None:
+        point = point_at(cases, threshold)
+        nm = no_match_scores(cases, threshold)
+        summary |= {
+            "threshold": threshold,
+            "assign_coverage": point.coverage,
+            "assign_precision": point.precision,
+            "n_assigned": point.n_assigned,
+            "no_match_precision": nm.precision,
+            "no_match_recall": nm.recall,
+            "no_match_f1": nm.f1,
+        }
+        if ci:
+            summary["assign_precision_ci95"] = bootstrap_ci(
+                cases, lambda cs: point_at(cs, threshold).precision
+            )
+            summary["assign_coverage_ci95"] = bootstrap_ci(
+                cases, lambda cs: point_at(cs, threshold).coverage
+            )
+    return summary
+
+
+def _weighted_top1(match: Sequence[Case]) -> float:
+    """Top-1 over invoice *lines* rather than unique texts (repeats count each time)."""
+    total = sum(c.item.occurrences for c in match)
+    if not total:
+        return float("nan")
+    return sum(c.item.occurrences for c in match if c.top_correct()) / total
+
+
+def slice_table(
+    cases: Sequence[Case], key: Callable[[Case], str], threshold: float | None
+) -> dict[str, dict[str, float]]:
+    groups: dict[str, list[Case]] = {}
+    for c in cases:
+        groups.setdefault(key(c), []).append(c)
+    table: dict[str, dict[str, float]] = {}
+    for name, group in sorted(groups.items()):
+        row: dict[str, float] = {
+            "n": len(group),
+            "top1_acceptable": topk_recall(group, 1, strict=False),
+            "top3": topk_recall(group, 3),
+        }
+        if threshold is not None:
+            row["assign_coverage"] = point_at(group, threshold).coverage
+            row["assign_precision"] = point_at(group, threshold).precision
+            nm_group = [c for c in group if not c.is_match]
+            if nm_group:
+                row["no_match_recall"] = no_match_scores(nm_group, threshold).recall
+        table[name] = row
+    return table

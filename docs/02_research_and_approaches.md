@@ -48,7 +48,7 @@ Ordered from simplest to most sophisticated. Each becomes a row in the evaluatio
 
 | ID | Approach | Pros | Cons |
 |----|----------|------|------|
-| **B0** | Keyword/regex rules (the v1 labeller) | Free, transparent | Brittle, manual, low coverage |
+| **B0** | Exact supplier-code lookup (staff occasionally type codes) | Near-certain when it fires, free | Tiny coverage: abstains on almost everything |
 | **B1** | **The existing v1 matcher** (`ProductMatcher/src/match.py`): size blocking ±10 mm → fire filter → `rapidfuzz` with hand-set penalties | Already built; rule-based size blocking is precise | Hand-tuned weights, no NONE threshold, score isn't a probability, doors only |
 | **B2** | BM25 over catalogue text (with normaliser) | Strong lexical baseline, cheap | Misses synonyms and abbreviations not in the dictionary |
 | **B3** | Off-the-shelf dense embeddings (e.g. Qwen3-Embedding-0.6B, BGE-M3) | Handles paraphrase | Weak on numbers and jargon; dimensions get blurred |
