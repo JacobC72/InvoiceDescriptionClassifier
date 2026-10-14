@@ -1,0 +1,8 @@
+run_id,model,vectorizer,accuracy,f1,status
+fea2b15ee9c6457ea9114ece9d2956c8,svm,"tfidf(max_features=5000, ngram=(1,2))",0.973103448275862,0.9731302952063913,FINISHED
+fea20a3e834e489c90a7edba1c5b1096,logistic_regression,"tfidf(max_features=5000, ngram=(1,2))",0.9703448275862069,0.9702982286371116,FINISHED
+317afc2d8511402ea2388905db85c297,random_forest,"tfidf(max_features=5000, ngram=(1,2))",0.9620689655172414,0.9617131070064474,FINISHED
+fa63a2197e704f3dad012ab4b16e5852,mlp,"tfidf(max_features=5000, ngram=(1,2))",0.96,0.9600105730049927,FINISHED
+f9003d46ae4e4830a9a9ba6b90462537,decision_tree,"tfidf(max_features=5000, ngram=(1,2))",0.96,0.9598231321388899,FINISHED
+9e49144e848047679010105c1fd8645d,naive_bayes,"tfidf(max_features=5000, ngram=(1,2))",0.9310344827586207,0.9304623861158186,FINISHED
+25b1a4c7bf8b45fbb95d4672959bd429,knn,"tfidf(max_features=5000, ngram=(1,2))",0.903448275862069,0.9021428090901079,FINISHED

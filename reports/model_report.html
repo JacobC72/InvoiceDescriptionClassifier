@@ -1,0 +1,113 @@
+
+    <html>
+    <head><title>Model Comparison Report</title></head>
+    <body>
+    <h1>Model Comparison Summary</h1>
+    <table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>run_id</th>
+      <th>model</th>
+      <th>vectorizer</th>
+      <th>accuracy</th>
+      <th>f1</th>
+      <th>status</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>fea2b15ee9c6457ea9114ece9d2956c8</td>
+      <td>svm</td>
+      <td>tfidf(max_features=5000, ngram=(1,2))</td>
+      <td>0.973103</td>
+      <td>0.973130</td>
+      <td>FINISHED</td>
+    </tr>
+    <tr>
+      <td>fea20a3e834e489c90a7edba1c5b1096</td>
+      <td>logistic_regression</td>
+      <td>tfidf(max_features=5000, ngram=(1,2))</td>
+      <td>0.970345</td>
+      <td>0.970298</td>
+      <td>FINISHED</td>
+    </tr>
+    <tr>
+      <td>317afc2d8511402ea2388905db85c297</td>
+      <td>random_forest</td>
+      <td>tfidf(max_features=5000, ngram=(1,2))</td>
+      <td>0.962069</td>
+      <td>0.961713</td>
+      <td>FINISHED</td>
+    </tr>
+    <tr>
+      <td>fa63a2197e704f3dad012ab4b16e5852</td>
+      <td>mlp</td>
+      <td>tfidf(max_features=5000, ngram=(1,2))</td>
+      <td>0.960000</td>
+      <td>0.960011</td>
+      <td>FINISHED</td>
+    </tr>
+    <tr>
+      <td>f9003d46ae4e4830a9a9ba6b90462537</td>
+      <td>decision_tree</td>
+      <td>tfidf(max_features=5000, ngram=(1,2))</td>
+      <td>0.960000</td>
+      <td>0.959823</td>
+      <td>FINISHED</td>
+    </tr>
+    <tr>
+      <td>9e49144e848047679010105c1fd8645d</td>
+      <td>naive_bayes</td>
+      <td>tfidf(max_features=5000, ngram=(1,2))</td>
+      <td>0.931034</td>
+      <td>0.930462</td>
+      <td>FINISHED</td>
+    </tr>
+    <tr>
+      <td>25b1a4c7bf8b45fbb95d4672959bd429</td>
+      <td>knn</td>
+      <td>tfidf(max_features=5000, ngram=(1,2))</td>
+      <td>0.903448</td>
+      <td>0.902143</td>
+      <td>FINISHED</td>
+    </tr>
+  </tbody>
+</table>
+    <h2>F1 Scores</h2>
+    <img src="plots/f1_scores.png">
+
+    <h2>Accuracy Scores</h2>
+    <img src="plots/accuracy_scores.png">
+
+    </body>
+    </html>
+    <h2>Confusion Matrices</h2>
+
+                <h3>mlp</h3>
+                <img src="confusion_matrices/mlp_confusion_matrix.png" 
+                     style="width:400px; border:1px solid #ccc; margin-bottom:20px;">
+                
+                <h3>logistic_regression</h3>
+                <img src="confusion_matrices/logistic_regression_confusion_matrix.png" 
+                     style="width:400px; border:1px solid #ccc; margin-bottom:20px;">
+                
+                <h3>svm</h3>
+                <img src="confusion_matrices/svm_confusion_matrix.png" 
+                     style="width:400px; border:1px solid #ccc; margin-bottom:20px;">
+                
+                <h3>decision_tree</h3>
+                <img src="confusion_matrices/decision_tree_confusion_matrix.png" 
+                     style="width:400px; border:1px solid #ccc; margin-bottom:20px;">
+                
+                <h3>random_forest</h3>
+                <img src="confusion_matrices/random_forest_confusion_matrix.png" 
+                     style="width:400px; border:1px solid #ccc; margin-bottom:20px;">
+                
+                <h3>naive_bayes</h3>
+                <img src="confusion_matrices/naive_bayes_confusion_matrix.png" 
+                     style="width:400px; border:1px solid #ccc; margin-bottom:20px;">
+                
+                <h3>knn</h3>
+                <img src="confusion_matrices/knn_confusion_matrix.png" 
+                     style="width:400px; border:1px solid #ccc; margin-bottom:20px;">
+                
