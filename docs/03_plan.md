@@ -134,6 +134,10 @@ Estimates assume one person working part-time. Each phase ends with something de
       gaps (thickness, feet `2'6`, `1,981mm`, "altered to / cut down to" → bespoke flag).
       Turn the failing v1 cases into ~50 unit tests.
 - [ ] Abbreviation dictionary (`pcp`, `sss`, `np`, `csk`, `prefin`, `fd30` …) mined from data.
+- [ ] Exact-code fast path: staff occasionally type supplier codes (`wfdowcg726` is an exact LPD
+      code; `arnwhigl30`, `dfc34` follow LPD's pattern). Match code-like tokens against the
+      catalogue before any fuzzy matching. A hit is a near-certain ASSIGN at zero cost. A
+      code-like token with no hit (e.g. `edgls26`) is a signal for NO_MATCH / not_in_catalogue.
 - [ ] PII scrubber (address/phone/email patterns) with tests.
 - [ ] Dense index (off-the-shelf embedder); hybrid RRF; dimension and supplier filters/boosts.
 - **Exit:** Recall@20 ≥ 95% on dev (if not, fix this before moving on, since recall here caps
