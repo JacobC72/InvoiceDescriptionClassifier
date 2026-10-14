@@ -102,6 +102,22 @@ invoice line
 human accept / correct  ──►  labelled pairs  ──►  retrain reranker/embedder (B9)
 ```
 
+**Missing attributes are unknown, not mismatches.** Messy lines omit most attributes, so the
+pipeline must infer them, never require them:
+- *Extraction* returns `null` for anything unstated. The LLM schema makes every attribute
+  optional, and the prompt forbids guessing values that aren't in the text.
+- *Retrieval* hard-filters only on attributes that **are** stated and reliable (size, an
+  explicit "FD30"). Unstated ones don't filter at all, so every variant stays a candidate.
+- *Derived attributes* need no inference: thickness is uniquely determined by size and fire
+  rating in 99.7% of catalogue variants.
+- *Defaults* encode trade conventions for unstated attributes (not fire rated, solid, single
+  door) as **soft priors** in the reranker/judge, not filters. They come from the data (how
+  often the default is right on gold dev) rather than v1's hand-set penalties.
+- *Genuine ambiguity* (most often finish/colour: about a quarter of range+size combinations
+  come in more than one finish) shows up as several candidates with similar scores, so the
+  line goes to REVIEW with the top 3 rather than being guessed. The gold labels' ≈
+  alternatives mark exactly these lines, so this behaviour can be tested.
+
 **Why not just report accuracy?** Plain accuracy forces a code onto every line and hides
 the trade-off that matters to the business. You can always be more correct by assigning
 fewer codes automatically and sending more to review. So report the two together:

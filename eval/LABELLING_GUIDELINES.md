@@ -7,6 +7,25 @@ decide, write the decision in **Notes**, and add it to this file.
 
 Run the app: `uv run --group tools streamlit run tools/label_app.py`
 
+## The core principle: infer, don't demand
+
+Descriptions are shorthand. **Label the product that was sold, not the product that is fully
+described.** An attribute that isn't written is *unknown*, not *wrong*:
+
+- **Unstated, but only one option exists** → it's determined. Label it *sure*. Thickness is
+  the common case: it follows from size and fire rating (35 mm for imperial sizes like
+  1981 × 762, 40 mm for metric like 2040 × 826, 44/45 mm for FD30, 54 mm for FD60). In this
+  catalogue, thickness is uniquely determined in 99.7% of cases once the other attributes
+  are known, so it almost never needs to be written.
+- **Unstated, several options, and a trade convention applies** → use the convention (rules 2
+  and 4 below: not fire rated, not glazed, single door). Label it *sure* unless something on
+  the line hints otherwise.
+- **Unstated, several options, no convention** (most often **finish or colour**: about a
+  quarter of range+size combinations come in more than one finish) → use price and wording if
+  they settle it. Otherwise tick ✔ best guess + ≈ the rest, *unsure*.
+
+Only a line that leaves *no* way to narrow it to a handful of products is `too_vague`.
+
 ## Outcomes
 
 | Tick | Meaning |
@@ -39,7 +58,9 @@ Run the app: `uv run --group tools streamlit run tools/label_app.py`
    than one finish, pick the most likely one from the line price if possible. Otherwise
    tick ✔ best guess + ≈ the others, *unsure*.
 4. **Glazing.** "glazed/glass/1L/4 light/clear/obscure" → a glazed variant. Light counts
-   (1L, 3L, 4L) matter; "half light" / "long light" are different products.
+   (1L, 3L, 4L) matter; "half light" / "long light" are different products. If glazing isn't
+   mentioned and the range has solid and glazed versions, choose solid (staff write "glazed"
+   when it is).
 5. **Supplier.** Lines rarely name the supplier. If a range exists at more than one supplier
    (e.g. Coventry at LPD and Deanta) and nothing (name, price, finish wording) separates them,
    use ✔ + ≈ and *unsure*.
