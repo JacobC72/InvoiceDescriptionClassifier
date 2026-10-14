@@ -1,0 +1,217 @@
+# 03 — Project Approach & Implementation Plan (v2)
+
+## 1. Project approach
+
+### Goal
+Ship **"Product Code Resolver"**: a service that turns a messy invoice line into a ranked
+list of supplier product codes with calibrated confidence. It assigns the code (and with it
+the official description) when confident, sends the top 3 to a person when unsure, and returns
+NO_MATCH for bespoke or uncatalogued items. It also includes a batch path that backfills historical
+invoices for analytics.
+
+### Success criteria (to be confirmed once the baselines are measured)
+| Metric | Target |
+|---|---|
+| Coverage: % of door lines coded automatically, with ≥98% of those codes correct | ≥ 60% |
+| Top-3 accuracy (lines that have a catalogue code), so REVIEW is one click | ≥ 95% |
+| NO_MATCH F1 (bespoke / uncatalogued lines) | ≥ 0.85 |
+| p95 latency, single line, cache miss, **CPU** | < 300 ms (default pipeline, no LLM) |
+| Cost | £0 at runtime for the default pipeline |
+| Every number above beats the strongest baseline, with confidence intervals reported | — |
+
+### Principles
+1. **Evaluation first.** No model work until the gold set and harness exist.
+2. **Baseline ladder.** Each added component must earn its place on the leaderboard.
+3. **Rules where rules are right.** Dimension parsing stays deterministic and unit-tested.
+4. **Know when you don't know.** Abstention and calibration are first-class features.
+5. **Keep v1 as history.** Move both v1 projects into `legacy/` and use them as baselines:
+   B0 is the keyword rules, and B1 is the ProductMatcher rapidfuzz matcher.
+6. **Doors first.** That's where the catalogue and the v1 work are. Ironmongery comes later,
+   once the door pipeline is proven.
+7. **CPU only, about £0.** No GPU is available. The default pipeline uses no LLM and runs on
+   a laptop CPU. LLM stages are optional ablations, and GPU work is deferred to a later
+   phase on rented hardware.
+8. **Right-size the infrastructure.** No vector DB server or Kubernetes. Use Docker, FastAPI,
+   in-memory index, DuckDB, and MLflow.
+
+### Key dependency and risk: the catalogue
+ProductMatcher already has scrapers and 4,081 cleaned door variants, but the cleaned files
+dropped the product codes:
+
+| Supplier | Codes | Action |
+|---|---|---|
+| XL Joinery | 623 / 623 | Carry the `SKU` column through cleaning |
+| LPD | 2,241 / 2,291 | Join `Code` from `lpd_products_raw_old.csv`; fix the scraper so new scrapes keep it |
+| Deanta | 0 / 1,167 | **Decided:** no public codes, so generate deterministic keys from attributes (`DEA-ELY-UNF-SOL-686x1981`) and document this in the data card |
+
+Ironmongery (locks, handles, hinges: about half of all lines) has no catalogue. Keep it out of
+scope for the core build and route those lines to NO_MATCH / category-only.
+
+Other risks: small gold set gives wide CIs (report them); LLM cost and PII (scrub, cache,
+local option); scope creep (phases below are timeboxed, and phase 7 is a stretch).
+
+## 2. Target repo layout
+
+```
+.
+├── pyproject.toml / uv.lock / Makefile / Dockerfile / docker-compose.yml
+├── configs/                  # pydantic-settings defaults, thresholds, model ids
+├── src/resolver/
+│   ├── catalogue/            # schema.py (Product), build.py, search_text.py
+│   ├── normalise/            # text.py, dimensions.py, abbreviations.yaml, pii.py
+│   ├── route/                # router.py (wraps v1 TF-IDF SVM)
+│   ├── extract/              # llm_extractor.py, prompts/extract_v1.md, schemas.py
+│   ├── retrieve/             # bm25.py, dense.py, hybrid.py (RRF + filters)
+│   ├── rerank/               # cross_encoder.py, llm_judge.py
+│   ├── decide/               # calibration.py, policy.py
+│   ├── pipeline.py           # orchestrates 1–8, returns Resolution
+│   ├── cache.py
+│   └── api/                  # app.py (FastAPI), models.py
+├── eval/
+│   ├── gold/                 # gold_dev.jsonl, gold_test.jsonl, guidelines.md (gitignored if PII)
+│   ├── run_eval.py           # runs any pipeline config → metrics + failure table → MLflow
+│   ├── metrics.py            # recall@k, MRR, precision–coverage, ECE, bootstrap CIs
+│   └── baselines/            # b0_rules.py, b1_fuzzy.py, b2_bm25.py, ...
+├── training/                 # distil_labels.py, finetune_embedder.py, finetune_reranker.py
+├── tools/label_app.py        # small Streamlit labelling UI (or Argilla/Label Studio)
+├── analytics/                # backfill.py → DuckDB; analysis notebook
+├── tests/                    # unit (parser, schemas), integration (pipeline), API
+├── legacy/
+│   ├── classifier/           # v1 project A (this repo's src/, app/, notebooks/, reports/)
+│   └── product_matcher/      # v1 project B (scrapers, cleaners, parser, matcher, notebooks)
+└── docs/
+```
+
+## 3. Implementation plan
+
+Estimates assume one person working part-time. Each phase ends with something demonstrable.
+
+### Phase 0 — Repo hygiene (½–1 day)
+- [ ] Move v1 `src/`, `app/`, `notebooks/`, `reports/` into `legacy/classifier/`.
+- [ ] Copy `../ProductMatcher` code into `legacy/product_matcher/`. Its catalogue CSVs are public
+      supplier data and can be committed; its `final_labeled.csv` copy can't (invoice data).
+- [ ] Fix paths so both legacy pipelines run from the repo root.
+- [ ] `pyproject.toml` + `uv`; replace the UTF-16 conda freeze.
+- [ ] Untrack `*.pkl`, `__pycache__`; extend `.gitignore` (`.hf_cache`, `mlruns`, `*.pyc`).
+- [ ] Scrub addresses from `legacy/notebooks/clusters.csv` (or untrack it); clear notebook outputs.
+- [ ] `ruff`, `mypy`, `pytest`, pre-commit, GitHub Actions skeleton.
+- [ ] README with the problem statement, v1 summary, and links to docs.
+- **Exit:** `make test` and CI pass on an empty test suite; repo is safe to make public.
+
+### Phase 1 — Catalogue + gold set (3–5 days) ← most important phase
+- [ ] Define `Product` schema: `code, supplier, range, official_description, finish, glazing,
+      width_mm, height_mm, thickness_mm, fire_rating, core, price, source_url, aliases[]`.
+- [ ] Build `catalogue_v1.parquet` from the v1 scrapes, recovering codes as in the table
+      above. Add a data card and content hash. Deduplicate ranges that appear under several
+      suppliers.
+- [ ] Labelling guidelines: what counts as a match; bespoke/altered → NO_MATCH; multi-door lines.
+- [ ] Build `tools/label_app.py`: shows a line plus the **v1 matcher's top 5** (re-use B1 as
+      the candidate generator) → pick a code or NO_MATCH.
+- [ ] Label 400–600 of the 1,906 door lines, stratified by v1 score bucket and supplier,
+      time-split dev/test; re-label 50 for agreement. (`score_*_to_*.csv` inspection notes are a
+      head start.)
+- **Exit:** frozen `gold_dev` / `gold_test`, agreement score, catalogue coverage stat
+  (% of door lines that have a true code).
+
+### Phase 2 — Eval harness + baselines (2–3 days)
+- [ ] `metrics.py` with bootstrap CIs; `run_eval.py` logs to MLflow and writes a failure table.
+- [ ] B0 rules, B1 **v1 ProductMatcher as-is** (first ever accuracy number for it, plus its
+      precision–coverage curve using its score as confidence), B2 BM25.
+- [ ] Re-evaluate the v1 classifier honestly: rules-only baseline, macro-F1, deduplicated test set.
+- **Exit:** leaderboard v0 in `docs/results.md`. Everything after this is measured against it.
+
+### Phase 3 — Normaliser + hybrid retrieval (2–3 days)
+- [ ] Dimension parser: port v1 `parse_attributes` (fire-rating-first, imperial map) and fix its
+      gaps (thickness, feet `2'6`, `1,981mm`, "altered to / cut down to" → bespoke flag).
+      Turn the failing v1 cases into ~50 unit tests.
+- [ ] Abbreviation dictionary (`pcp`, `sss`, `np`, `csk`, `prefin`, `fd30` …) mined from data.
+- [ ] PII scrubber (address/phone/email patterns) with tests.
+- [ ] Dense index (off-the-shelf embedder); hybrid RRF; dimension and supplier filters/boosts.
+- **Exit:** Recall@20 ≥ 95% on dev (if not, fix this before moving on, since recall here caps
+  the whole pipeline).
+
+### Phase 4 — Reranking (+ optional LLM ablation) (2–3 days)
+- [ ] Small CPU cross-encoder reranker over top-20; measure CPU latency.
+- [ ] Optional LLM path behind a config flag: Pydantic extraction schema, `extract_v1.md`
+      prompt, client with retries, timeout, JSON validation, cost logging and a disk cache
+      (so any eval run calls the API at most once per unique line). Backends: Claude API
+      (Haiku, pennies) or Ollama (free, CPU).
+- [ ] Ablations: retrieval only / + reranker / + LLM extraction / + LLM judge on the REVIEW slice.
+- **Exit:** leaderboard v1 with cost and latency columns; a default pipeline that runs on
+  CPU with no LLM; a measured answer to "is an LLM worth it here?"
+
+### Phase 5 — Calibration & decision policy (1–2 days)
+- [ ] Temperature/isotonic calibration of reranker scores on dev.
+- [ ] Precision–coverage curve; choose τ_assign (ASSIGN precision ≥ 98%) and τ_review; reliability diagram.
+- [ ] Final **one-time** run on `gold_test`.
+- **Exit:** headline result: "X% of door lines coded automatically at 98% precision (v1: 100%
+  at P%), Y% top-3 for review, Z NO_MATCH F1, £/1k lines".
+
+### Phase 6 — Service, batch, packaging (2–3 days)
+- [ ] FastAPI `POST /v1/resolve` (batch), `POST /v1/feedback`, `GET /healthz`, versions in
+      every response; load models at startup; graceful LLM fallback.
+- [ ] Simple UI (adapt the v1 HTML form) showing candidates, confidence, matched attributes.
+- [ ] `analytics/backfill.py` → DuckDB → notebook answering the original business questions.
+- [ ] Dockerfile (multi-stage, CPU), docker-compose; CI builds the image and runs the eval smoke test.
+- **Exit:** `docker compose up` → working demo; CI regression gate is active.
+
+### Phase 7 — Learning loop (CPU fine-tuning) (3–4 days)
+- [ ] Training pairs: gold dev labels, plus high-confidence pipeline outputs as weak labels
+      (or Claude Code-assisted labels during development), plus hard negatives (same size,
+      different range).
+- [ ] Fine-tune a MiniLM-sized bi-encoder (MNRL) and cross-encoder **on CPU**. At a few thousand
+      pairs this is minutes to an hour.
+- [ ] Before/after on the leaderboard; feedback endpoint data → retrain script; promotion
+      rule ("only promote if the regression gate passes").
+- **Exit:** a measured gain (or not) from domain fine-tuning, plus a retraining loop that works.
+
+### Phase 9 — Future (needs a small GPU budget, e.g. Vast.ai)
+- Fine-tune larger embedders/rerankers (Qwen3-0.6B/4B class) or a small LLM for extraction;
+  distil from an LLM teacher over all historical lines.
+- Extend the catalogue to ironmongery (locks, handles, hinges).
+
+### Phase 8 — Monitoring & write-up (1–2 days)
+- [ ] Structured logging + tracing; a metrics page (ASSIGN / REVIEW / NO_MATCH rates,
+      reviewer override rate, confidence histogram, cost).
+- [ ] Simulated drift test: hold out one supplier range, add it later, and show the
+      NO_MATCH spike and recovery after the catalogue update.
+- [ ] `docs/results.md` final; README architecture diagram; a "v1 → v2: what I learned" section.
+
+**Total:** about 18–25 days of focused work for phases 0–8, all on CPU at about £0. Phase 9
+is future work.
+
+## 4. Interview mapping
+
+| Interview question | Evidence in v2 |
+|---|---|
+| "How did you evaluate it?" | Gold set, time split, bootstrap CIs, precision–coverage, failure taxonomy |
+| "Why not just use an LLM?" | B8 full-catalogue baseline vs pipeline on accuracy, cost, and latency |
+| "How do you handle uncertainty?" | Calibration plus three-way decision policy |
+| "How would this run in production?" | API, batch, Docker, CI gate, versioning, monitoring, fallbacks |
+| "What happens when products change?" | Catalogue versioning, NO_MATCH drift signal, retrain loop |
+| "What was wrong with v1?" | `docs/01_current_state.md` §3.3 and §4.3: circular labels, leakage, BERT ≈ SVM; matcher with no ground truth, no NO_MATCH threshold, page rather than code |
+
+## 5. Decisions (14 Oct 2026)
+1. **Deanta codes:** no public codes exist (and they'd be arbitrary anyway), so use
+   deterministic keys built from attributes.
+2. **Compute and budget:** CPU only, about £0. No LLM in the default pipeline. LLM use is
+   optional, and the free route is Claude Code during development. API or Ollama only as a
+   cached ablation.
+3. **Scope:** phases 0–8 on CPU. GPU work (phase 9) is deferred until there's a small
+   Vast.ai budget.
+4. **Visibility:** private for now, **public later as a portfolio project**. The
+   pre-publication checklist below must pass before switching to public.
+
+## 6. Pre-publication checklist
+- [ ] No raw invoice data in the repo **or in its git history** (`git log --all -- data/` is
+      empty; otherwise rewrite history with `git filter-repo` before making it public).
+  *Checked 14 Oct 2026: `data/` was never committed. The only tracked CSV with invoice text is
+  `notebooks/clusters.csv`, and it is already in history, so remove it from history (not just
+  the working tree) before going public.*
+- [ ] `clusters.csv` and any notebook outputs scrubbed of addresses, names, phones and emails;
+      add a PII scan test to CI (regex for emails, UK phones, postcodes).
+- [ ] Gold set: either kept private, or published as descriptions only after PII scrubbing
+      (no invoice IDs, amounts or customer fields).
+- [ ] Data card states that supplier catalogue data was scraped from public pages, and that
+      Deanta keys are synthetic.
+- [ ] README written for an external reader, with the results table and the architecture diagram.

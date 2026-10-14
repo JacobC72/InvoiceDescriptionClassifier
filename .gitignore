@@ -1,5 +1,23 @@
-data/
+# --- Invoice data: contains customer details and business data. NEVER commit. ---
+/data/
+legacy/classifier/data/
+legacy/classifier/notebooks/clusters.csv
+legacy/product_matcher/data/final_labeled.csv
+legacy/product_matcher/data/matched_results.csv
+legacy/product_matcher/notebooks/score_*.csv
+
+# --- Models / run artefacts: large, regenerable, and can memorise training text ---
+*.pkl
+*.safetensors
+legacy/classifier/artifacts/
+legacy/classifier/artifacts_finebert/
 mlruns/
-artifacts/
-artifacts_finebert/
-notebooks/.hf_cache/
+**/mlruns/
+
+# --- Caches / tooling ---
+**/.hf_cache/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+.env
