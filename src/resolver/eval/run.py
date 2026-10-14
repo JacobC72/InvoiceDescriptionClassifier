@@ -44,6 +44,8 @@ from resolver.gold.schema import (
     latest_labels,
     read_jsonl,
 )
+from resolver.retrieve.embeddings import FastEmbedder
+from resolver.retrieve.hybrid import HybridMatcher
 
 ROOT = Path(__file__).resolve().parents[3]
 RUNS_DIR = ROOT / "eval" / "runs"
@@ -53,6 +55,8 @@ SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {
     "b0_exact_code": ExactCodeMatcher,
     "b1_v1_matcher": V1Matcher,
     "b2_bm25": BM25Matcher,
+    "b3_hybrid_no_dense": HybridMatcher,
+    "b3_hybrid": lambda catalogue: HybridMatcher(catalogue, FastEmbedder()),
 }
 
 
@@ -249,11 +253,14 @@ def main() -> None:
     if not gold:
         raise SystemExit(f"No labelled items yet ({LABELS_PATH}).")
     catalogue_sha = str(json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))["sha256"])
-    stale = sum(label.catalogue_sha256 != catalogue_sha for _, label in gold)
-    if stale:
-        print(f"WARNING: {stale} labels were made against a different catalogue version.")
-
     catalogue = load_catalogue()
+    # What matters is whether labelled codes still exist, not whether attributes changed.
+    known = set(catalogue["code"])
+    missing = {c for _, label in gold for c in label.codes + label.alternatives} - known
+    if missing:
+        examples = sorted(missing)[:5]
+        print(f"WARNING: {len(missing)} labelled codes are not in the catalogue: {examples}")
+
     names = list(SYSTEMS) if args.system == "all" else [args.system]
     reports = []
     for name in names:

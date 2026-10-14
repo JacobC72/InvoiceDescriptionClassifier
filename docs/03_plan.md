@@ -137,18 +137,41 @@ Estimates assume one person working part-time. Each phase ends with something de
 - **Exit:** leaderboard v0 in `docs/results.md`. Everything after this is measured against it.
 
 ### Phase 3 — Normaliser + hybrid retrieval (2–3 days)
-- [ ] Dimension parser: port v1 `parse_attributes` (fire-rating-first, imperial map) and fix its
-      gaps (thickness, feet `2'6`, `1,981mm`, "altered to / cut down to" → bespoke flag).
-      Turn the failing v1 cases into ~50 unit tests.
-- [ ] Abbreviation dictionary (`pcp`, `sss`, `np`, `csk`, `prefin`, `fd30` …) mined from data.
-- [ ] Exact-code fast path: staff occasionally type supplier codes (`wfdowcg726` is an exact LPD
-      code; `arnwhigl30`, `dfc34` follow LPD's pattern). Match code-like tokens against the
-      catalogue before any fuzzy matching. A hit is a near-certain ASSIGN at zero cost. A
-      code-like token with no hit (e.g. `edgls26`) is a signal for NO_MATCH / not_in_catalogue.
-- [ ] PII scrubber (address/phone/email patterns) with tests.
-- [ ] Dense index (off-the-shelf embedder); hybrid RRF; dimension and supplier filters/boosts.
-- **Exit:** Recall@20 ≥ 95% on dev (if not, fix this before moving on, since recall here caps
-  the whole pipeline).
+- [x] Size parser (`resolver.normalise.dimensions`): any order, mm / inches / feet-inches,
+      `1,981`, thickness, multi-door lines, loose sizes ("ely 686 1981"), non-standard
+      cupboard sizes, width-only shorthand ("ely 26" = 2'6"), and bespoke detection that
+      separates the *ordered* size from the *altered* one ("610 x 1981 altered to 1840",
+      "640 x 1835 made out of 686 x 1981"). All three v1 failures fixed. Parses a size on
+      1,439 / 1,530 dev lines (v1: 1,429, and v1 mostly read the altered size when they differed).
+- [x] Line parser (`resolver.normalise.parse`): abbreviations mined from **dev-period lines
+      only** (p/f, u/f, text, 0ak, col, 4 panel ↔ 4p ...); spelling correction onto the
+      catalogue vocabulary with guards (same first letter, protected real words); fire,
+      glazing, finish, door type, colour, material, external-door signal, code-like tokens.
+      Unstated attributes stay `None`.
+- [x] Exact-code fast path (inside the hybrid matcher).
+- [x] PII scrubber (`resolver.normalise.pii`) for use before any LLM call.
+- [x] Hybrid retrieval (`resolver.retrieve.hybrid`): size/fire gate (stated attributes only,
+      fallback with halved scores when the gate empties) → RRF of BM25 + attribute agreement
+      (with convention priors for unstated attributes) [+ optional CPU embeddings, fastembed
+      `bge-small`].
+- [ ] Re-check on dev labels added after 14 Oct (see caveat).
+- **Exit:** Recall@20 ≥ 95% on dev.
+
+  *Status 14 Oct 2026 (20 labelled dev lines with a product):*
+
+  | System | Top-1 | Top-3 | Top-20 |
+  |---|--:|--:|--:|
+  | B1 v1 matcher | 70% | 70% | 85% |
+  | B2 BM25 | 60% | 75% | 85% |
+  | Hybrid + embeddings | 80% | 95% | 95% |
+  | **Hybrid, no embeddings** | **90%** | **95%** | **100%** |
+
+  **Caveat:** the parser fixes came from analysing failures on these same 20 lines, so these
+  numbers are optimistic (tuned on dev). Treat dev lines labelled *after* this point as the
+  real check, and test as the final one. Embeddings currently *hurt* top-1: within a size
+  gate the catalogue has many near-identical titles (Oak Flush vs Oak Flush 20G, Vancouver vs
+  Laminated Vancouver) and embedding similarity adds noise. They stay as an ablation, to be
+  revisited with more labels (and as a fallback when the size gate fails).
 
 ### Phase 4 — LLM extraction, reranking, LLM judge (3–4 days)
 - [ ] LLM client: Anthropic SDK, structured output into a Pydantic schema, retries, timeout,

@@ -27,3 +27,4 @@ eval/gold/
 eval/runs/
 mlflow.db
 mlartifacts/
+.cache/

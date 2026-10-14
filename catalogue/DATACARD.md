@@ -55,3 +55,16 @@ codes. They're stable as long as the supplier's title and size don't change.
   prices on the invoices.
 - **Range names** are derived by removing known colour/finish/door words from titles. 315
   distinct ranges; a few may still include a style word ("Original Suffolk 2XG").
+- **Coverage gaps found while labelling the gold set** (first ~100 labels, Oct 2026): about
+  30% of door lines are `not_in_catalogue`. The causes:
+  - **External doors** (Hemlock, Kildare, Malton, composite, garage), out of scope by design.
+  - **Discontinued LPD ranges** (e.g. Miami; Majestic `MAJOAK33` and London Glazed `WFLONG30`
+    were found online but aren't in the Dec 2025 scrape).
+  - **JB Kind**, a supplier that was never scraped.
+  - **Deanta bi-folds and pairs**: orderable, but not on Deanta's public site (probably on
+    the trade portal only).
+  These are candidates for catalogue v2. Expanding the catalogue would turn some
+  `not_in_catalogue` gold labels into matches, so those items need re-labelling against v2.
+- `codes_sha256` in `manifest.json` hashes only the code list. Attribute fixes (e.g. adding
+  "blonde" as a colour) change `sha256` but not `codes_sha256`, so existing gold labels stay
+  valid.

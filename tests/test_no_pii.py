@@ -28,7 +28,7 @@ PII_PATTERNS = {
 }
 
 # Files that legitimately mention the patterns (e.g. this test's own regexes).
-ALLOWLIST = {"tests/test_no_pii.py"}
+ALLOWLIST = {"tests/test_no_pii.py", "tests/normalise/test_pii.py"}
 
 
 def tracked_files() -> list[str]:

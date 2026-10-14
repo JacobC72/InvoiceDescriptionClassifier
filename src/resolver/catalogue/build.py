@@ -57,6 +57,8 @@ def main() -> None:
     manifest = {
         "version": CATALOGUE_VERSION,
         "sha256": content_hash,
+        # Codes only: unchanged by attribute fixes, so gold labels stay valid.
+        "codes_sha256": hashlib.sha256("\n".join(sorted(frame["code"])).encode()).hexdigest(),
         "rows": len(frame),
         "by_supplier": frame["supplier"].value_counts().to_dict(),
         "by_code_source": frame.groupby(["supplier", "code_source"])

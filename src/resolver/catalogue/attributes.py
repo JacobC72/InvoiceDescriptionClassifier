@@ -29,6 +29,7 @@ COLOURS = [
     "black",
     "cream",
     "sage",
+    "blonde",
 ]
 MATERIALS = ["walnut", "oak", "pine", "hemlock", "hardwood", "softwood", "sapele"]
 GLASS_TYPES = ["clear", "obscure", "etched", "frosted", "reeded", "tinted"]
