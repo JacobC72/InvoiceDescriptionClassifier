@@ -9,6 +9,8 @@ from pathlib import Path
 import mlflow
 import mlflow.sklearn
 
+ROOT = Path(__file__).resolve().parents[2]  # legacy/classifier
+
 def train_model(train_path, model_path):
     train_df = pd.read_csv(train_path)
 
@@ -38,6 +40,7 @@ def evaluate_model(model_path, test_path):
     return {"accuracy": acc, "f1": f1}
 
 if __name__ == "__main__":
+    mlflow.set_tracking_uri((ROOT / "mlruns").as_uri())
     with mlflow.start_run():
         # Log parameters
         mlflow.log_param("vectorizer", "tfidf")
@@ -45,12 +48,12 @@ if __name__ == "__main__":
 
         # Train model
         model = train_model(
-        "data/processed/train.csv",
-        "app/model/invoice_classifier.pkl"
+        ROOT / "data/processed/train.csv",
+        ROOT / "app/model/invoice_classifier.pkl"
         )
 
         # Evaluate
-        metrics = evaluate_model("app/model/invoice_classifier.pkl", "data/processed/test.csv")
+        metrics = evaluate_model(ROOT / "app/model/invoice_classifier.pkl", ROOT / "data/processed/test.csv")
         mlflow.log_metric("f1_score", metrics["f1"])
         mlflow.log_metric("accuracy", metrics["accuracy"])
 

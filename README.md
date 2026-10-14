@@ -1,0 +1,60 @@
+# Invoice Product Code Resolver
+
+Turns messy, hand-typed invoice lines into supplier product codes.
+
+```
+"[invoice line removed]"   →   DEA-ELY-UNF-HG-610x1981   (ASSIGN, p=0.97)
+"[invoice line removed] altered to 1840" →   NO_MATCH (bespoke size)
+"[invoice line removed]"                      →   REVIEW: top-3 candidates
+```
+
+The data comes from a summer job at a UK door supplier, where staff typed free-text descriptions
+instead of product codes. That broke stock tracking and sales analytics.
+
+## Status
+
+| | |
+|---|---|
+| **v1** (2025, `legacy/`) | Two early projects: a 7-class line-category classifier (TF-IDF models and fine-tuned BERT), and a rule-based + fuzzy matcher against scraped supplier catalogues. |
+| **v2** (in progress, `src/resolver/`) | Retrieve → rerank → LLM-judge pipeline with calibrated ASSIGN / REVIEW / NO_MATCH decisions, a labelled evaluation set, an API, and CI. |
+
+- [`docs/01_current_state.md`](docs/01_current_state.md): audit of v1, covering what it does and what's wrong with it
+- [`docs/02_research_and_approaches.md`](docs/02_research_and_approaches.md): problem framing, candidate approaches, target architecture
+- [`docs/03_plan.md`](docs/03_plan.md): project approach and phased implementation plan
+
+## Setup
+
+Requires [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync --group dev              # v2 + dev tools (CPU, lightweight)
+uv sync --group dev --extra legacy   # + everything needed to re-run the v1 notebooks (torch etc.)
+
+uv run pytest                    # tests
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pre-commit install        # run the same checks on every commit
+```
+
+## Repository layout
+
+```
+src/resolver/           v2 package
+tests/                  v2 tests + characterisation tests of the v1 parser + a PII guard
+docs/                   audit, research, plan
+legacy/classifier/      v1 category classifier (scripts, FastAPI demo, notebooks, reports)
+legacy/product_matcher/ v1 catalogue scrapers, cleaners, attribute parser, fuzzy matcher
+```
+
+Legacy scripts can be run from any directory; paths resolve relative to each script.
+The v1 MLflow store (`legacy/classifier/mlruns`, not committed) records absolute artifact
+paths from an old machine location, so the v1 report generator can't fetch artifacts for
+those historical runs.
+
+## Data policy
+
+Invoice data is **never committed**. Raw exports contain customer contact details, and staff
+sometimes typed delivery addresses into line descriptions. `.gitignore` blocks every
+invoice-derived file, and `tests/test_no_pii.py` fails CI if anything that looks like an email,
+phone number or street address is committed. The supplier catalogue files in
+`legacy/product_matcher/data/` were scraped from public product pages.

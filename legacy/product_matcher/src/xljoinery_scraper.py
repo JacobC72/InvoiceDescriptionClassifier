@@ -165,7 +165,7 @@ class XLJoineryScraper:
         if self.all_data:
             df = pd.DataFrame(self.all_data)
             # 1. Define the folder name
-            output_folder = 'data'
+            output_folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
             
             # 2. Create the folder if it doesn't exist
             os.makedirs(output_folder, exist_ok=True)

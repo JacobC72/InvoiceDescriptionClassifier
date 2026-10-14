@@ -87,16 +87,21 @@ local option); scope creep (phases below are timeboxed, and phase 7 is a stretch
 Estimates assume one person working part-time. Each phase ends with something demonstrable.
 
 ### Phase 0 — Repo hygiene (½–1 day)
-- [ ] Move v1 `src/`, `app/`, `notebooks/`, `reports/` into `legacy/classifier/`.
-- [ ] Copy `../ProductMatcher` code into `legacy/product_matcher/`. Its catalogue CSVs are public
-      supplier data and can be committed; its `final_labeled.csv` copy can't (invoice data).
-- [ ] Fix paths so both legacy pipelines run from the repo root.
-- [ ] `pyproject.toml` + `uv`; replace the UTF-16 conda freeze.
-- [ ] Untrack `*.pkl`, `__pycache__`; extend `.gitignore` (`.hf_cache`, `mlruns`, `*.pyc`).
-- [ ] Scrub addresses from `legacy/notebooks/clusters.csv` (or untrack it); clear notebook outputs.
-- [ ] `ruff`, `mypy`, `pytest`, pre-commit, GitHub Actions skeleton.
-- [ ] README with the problem statement, v1 summary, and links to docs.
-- **Exit:** `make test` and CI pass on an empty test suite; repo is safe to make public.
+- [x] Move v1 `src/`, `app/`, `notebooks/`, `reports/` into `legacy/classifier/`.
+- [x] Copy `../ProductMatcher` code into `legacy/product_matcher/`. Its catalogue CSVs are public
+      supplier data and are committed; its `final_labeled.csv` copy is not (invoice data).
+- [x] Fix paths so both legacy pipelines run from any directory (script-relative paths;
+      `legacy` is importable, e.g. `from legacy.product_matcher.src.match import ...`).
+- [x] `pyproject.toml` + `uv.lock` (core deps, `legacy` extra, `dev` group); UTF-16 conda
+      freeze deleted.
+- [x] Untrack `*.pkl`, `__pycache__`; `.gitignore` covers invoice data, weights, `mlruns`, caches.
+- [x] Remove `clusters.csv` and the model pickle from all git history (`git filter-repo`).
+- [ ] Clear notebook outputs: deferred to the pre-publication checklist. The PII scan is
+      clean, but the ProductMatcher notebooks print invoice descriptions (business data).
+- [x] `ruff`, `mypy --strict` (v2 code), `pytest`, pre-commit (incl. PII guard), GitHub Actions.
+- [x] Characterisation tests for the v1 parser (3 known failures pinned as strict xfails).
+- [x] README with the problem statement, v1 summary, setup, and data policy.
+- **Exit:** `uv run pytest` and CI pass; the PII guard blocks personal data at commit time and in CI.
 
 ### Phase 1 — Catalogue + gold set (3–5 days) ← most important phase
 - [ ] Define `Product` schema: `code, supplier, range, official_description, finish, glazing,

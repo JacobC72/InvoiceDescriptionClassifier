@@ -2,11 +2,16 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 import os
+import mlflow
 from mlflow.tracking import MlflowClient
-from model_comparison import get_latest_successful_runs
+from model_comparison import get_latest_successful_runs  # same folder; run as a script
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]  # legacy/classifier
+REPORTS = ROOT / "reports"
 
 def create_plots(df):
-    os.makedirs("reports/plots", exist_ok=True)
+    os.makedirs(REPORTS / "plots", exist_ok=True)
 
     # Bar chart for F1
     if "f1" in df.columns:
@@ -14,7 +19,7 @@ def create_plots(df):
         sns.barplot(x="model", y="f1", data=df)
         plt.xticks(rotation=45)
         plt.tight_layout()
-        plt.savefig("reports/plots/f1_scores.png")
+        plt.savefig(REPORTS / "plots/f1_scores.png")
 
     # Bar chart for accuracy
     if "accuracy" in df.columns:
@@ -22,7 +27,7 @@ def create_plots(df):
         sns.barplot(x="model", y="accuracy", data=df)
         plt.xticks(rotation=45)
         plt.tight_layout()
-        plt.savefig("reports/plots/accuracy_scores.png")
+        plt.savefig(REPORTS / "plots/accuracy_scores.png")
 
 def generate_summary_html(df):
     html = """
@@ -45,16 +50,17 @@ def generate_summary_html(df):
     </html>
     """
 
-    with open("reports/model_report.html", "w", encoding="utf-8") as f:
+    with open(REPORTS / "model_report.html", "w", encoding="utf-8") as f:
         f.write(html)
 
     print("Saved: reports/model_report.html")
 
-def add_confusion_matrices_to_html(html_path, output_folder="reports/confusion_matrices"):
+def add_confusion_matrices_to_html(html_path, output_folder=None):
     """
     Fetch confusion matrices from MLflow and embed them in the HTML report.
     """
 
+    output_folder = output_folder or REPORTS / "confusion_matrices"
     client = MlflowClient()
 
     experiment = client.get_experiment_by_name("Default")
@@ -92,11 +98,12 @@ def add_confusion_matrices_to_html(html_path, output_folder="reports/confusion_m
     print("Confusion matrices added to HTML report.")
 
 def main():
-    df = pd.read_csv("reports/model_comparison.csv")
+    mlflow.set_tracking_uri((ROOT / "mlruns").as_uri())
+    df = pd.read_csv(REPORTS / "model_comparison.csv")
     create_plots(df)
     generate_summary_html(df)
 
-    add_confusion_matrices_to_html("reports/model_report.html")
+    add_confusion_matrices_to_html(REPORTS / "model_report.html")
 
 if __name__ == "__main__":
     main()

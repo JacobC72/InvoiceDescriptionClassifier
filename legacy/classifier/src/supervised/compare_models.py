@@ -22,6 +22,8 @@ from sklearn.metrics import (
     ConfusionMatrixDisplay,
 )
 
+ROOT = Path(__file__).resolve().parents[2]  # legacy/classifier
+
 classifiers = {
     "logistic_regression": LogisticRegression(max_iter=300),
     "svm": LinearSVC(),
@@ -136,15 +138,17 @@ def get_misclassified_examples(model, X_raw, X_vec, y_true):
     return df_wrong.reset_index(drop=True)
 
 def main():
-    train_path = "data/processed/train.csv"
-    test_path = "data/processed/test.csv"
+    mlflow.set_tracking_uri((ROOT / "mlruns").as_uri())
+    train_path = ROOT / "data/processed/train.csv"
+    test_path = ROOT / "data/processed/test.csv"
+    artifact_dir = ROOT / "artifacts"
 
     # Load + vectorize once
     X_train, y_train, X_test, y_test = load_data(train_path, test_path)
     vectorizer, X_train_vec, X_test_vec = vectorize_text(X_train, X_test)
 
     # Save tfidf vectorizer
-    Path("artifacts").mkdir(exist_ok=True)
+    artifact_dir.mkdir(exist_ok=True)
     mlflow.sklearn.log_model(vectorizer, artifact_path="tfidf_vectorizer")
 
     results = []
@@ -163,7 +167,7 @@ def main():
 
             # Evaluate
             acc, f1 = evaluate_and_plot(
-                name, model, X_test_vec, y_test, artifact_dir="artifacts"
+                name, model, X_test_vec, y_test, artifact_dir=artifact_dir
             )
 
             mlflow.log_metric("accuracy", acc)
@@ -177,7 +181,7 @@ def main():
             model, X_test, X_test_vec, y_test
             )
 
-            wrong_path = f"artifacts/{name}_misclassified.csv"
+            wrong_path = artifact_dir / f"{name}_misclassified.csv"
             df_wrong.to_csv(wrong_path, index=False)
             mlflow.log_artifact(wrong_path)
 
@@ -192,7 +196,7 @@ def main():
     print(results_df)
 
     # Save leaderboard also to MLflow
-    results_df_path = "artifacts/leaderboard.csv"
+    results_df_path = artifact_dir / "leaderboard.csv"
     results_df.to_csv(results_df_path, index=False)
     mlflow.log_artifact(results_df_path)
 

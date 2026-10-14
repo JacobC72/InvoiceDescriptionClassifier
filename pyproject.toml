@@ -1,0 +1,76 @@
+[project]
+name = "invoice-resolver"
+version = "0.1.0"
+description = "Resolve messy invoice line descriptions to supplier product codes."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.4",
+    "rapidfuzz>=3.9",
+    "scikit-learn>=1.5",
+]
+
+[project.optional-dependencies]
+# Everything needed to re-run the v1 notebooks and scripts in legacy/.
+# Heavy (torch); not installed in CI.
+legacy = [
+    "beautifulsoup4>=4.12",
+    "fastapi>=0.115",
+    "jinja2>=3.1",
+    "joblib>=1.4",
+    "jupyter>=1.1",
+    "matplotlib>=3.9",
+    "mlflow>=2.16",
+    "plotly>=5.24",
+    "requests>=2.32",
+    "seaborn>=0.13",
+    "sentence-transformers>=3.1",
+    "torch>=2.4",
+    "tqdm>=4.66",
+    "transformers>=4.44",
+    "umap-learn>=0.5",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.11",
+    "pandas-stubs>=2.2",
+    "pre-commit>=3.8",
+    "pytest>=8.3",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/resolver"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# v1 code is kept as-is for reference; it is not held to v2 standards.
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+exclude = ["^legacy/"]
+
+[[tool.mypy.overrides]]
+module = ["legacy.*", "rapidfuzz.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

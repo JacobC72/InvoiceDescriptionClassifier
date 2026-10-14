@@ -1,4 +1,4 @@
-from src.description_parsing import parse_attributes
+from .description_parsing import parse_attributes
 import pandas as pd
 import re
 from rapidfuzz import fuzz, process

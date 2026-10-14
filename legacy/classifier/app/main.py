@@ -16,7 +16,7 @@ class InvoiceItem(BaseModel):
     description: str
 
 # ---------- HTML FRONTEND ----------
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):

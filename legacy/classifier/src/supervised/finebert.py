@@ -16,6 +16,8 @@ import mlflow
 
 from transformers import BertTokenizerFast, BertForSequenceClassification, get_linear_schedule_with_warmup
 
+ROOT = Path(__file__).resolve().parents[2]  # legacy/classifier
+
 
 # ----------------------------
 # Dataset
@@ -126,9 +128,10 @@ def plot_confusion_matrix(y_true, y_pred, labels, save_path):
 # ----------------------------
 def main():
     # ---- Paths ----
-    train_path = "data/processed/train.csv"
-    test_path = "data/processed/test.csv"
-    artifacts_dir = Path("artifacts_finebert")
+    mlflow.set_tracking_uri((ROOT / "mlruns").as_uri())
+    train_path = ROOT / "data/processed/train.csv"
+    test_path = ROOT / "data/processed/test.csv"
+    artifacts_dir = ROOT / "artifacts_finebert"
     artifacts_dir.mkdir(exist_ok=True, parents=True)
 
     # ---- Hyperparameters ----

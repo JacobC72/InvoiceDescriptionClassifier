@@ -2,6 +2,9 @@ import os
 import mlflow
 import pandas as pd
 from mlflow.tracking import MlflowClient
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]  # legacy/classifier
 
 def fetch_runs(experiment_name="Default"):
     client = mlflow.tracking.MlflowClient()
@@ -64,14 +67,16 @@ def build_dataframe(runs):
     return df
 
 def save_reports(df):
-    os.makedirs("reports", exist_ok=True)
-    df.to_csv("reports/model_comparison.csv", index=False)
-    print("Saved CSV: reports/model_comparison.csv")
+    reports = ROOT / "reports"
+    reports.mkdir(exist_ok=True)
+    df.to_csv(reports / "model_comparison.csv", index=False)
+    print(f"Saved CSV: {reports / 'model_comparison.csv'}")
 
-    df.to_html("reports/model_comparison.html", index=False)
-    print("Saved HTML: reports/model_comparison.html")
+    df.to_html(reports / "model_comparison.html", index=False)
+    print(f"Saved HTML: {reports / 'model_comparison.html'}")
 
 def main():
+    mlflow.set_tracking_uri((ROOT / "mlruns").as_uri())
     latest_run_ids = get_latest_successful_runs("Default")
     client = mlflow.tracking.MlflowClient()
     runs = [client.get_run(rid) for rid in latest_run_ids]
