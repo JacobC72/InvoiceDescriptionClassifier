@@ -1,0 +1,3 @@
+# Hash-pinned data: keep bytes identical on every OS.
+catalogue/*.csv text eol=lf
+catalogue/manifest.json text eol=lf

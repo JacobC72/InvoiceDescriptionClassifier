@@ -1,0 +1,59 @@
+{
+  "version": "v1",
+  "sha256": "a579e2a86d8a28547f0e139ed3e223ff970df033bf17cd82aa29e6da38bba9ec",
+  "rows": 3822,
+  "by_supplier": {
+    "LPD": 2044,
+    "Deanta": 1155,
+    "XL Joinery": 623
+  },
+  "by_code_source": {
+    "Deanta": {
+      "generated": 1155,
+      "supplier": 0
+    },
+    "LPD": {
+      "generated": 82,
+      "supplier": 1962
+    },
+    "XL Joinery": {
+      "generated": 0,
+      "supplier": 623
+    }
+  },
+  "load_reports": [
+    {
+      "supplier": "LPD",
+      "rows_in": 2735,
+      "loaded": 2044,
+      "skipped": {
+        "not an internal door": 659,
+        "no parseable size": 20
+      },
+      "notes": {
+        "no supplier code -> generated": 30,
+        "code/size mismatch -> generated": 51,
+        "exact duplicate rows dropped": 12,
+        "duplicate code on different product -> generated": 2
+      }
+    },
+    {
+      "supplier": "XL Joinery",
+      "rows_in": 623,
+      "loaded": 623,
+      "skipped": {},
+      "notes": {}
+    },
+    {
+      "supplier": "Deanta",
+      "rows_in": 1346,
+      "loaded": 1155,
+      "skipped": {
+        "not an internal door variant": 180
+      },
+      "notes": {
+        "exact duplicate rows dropped": 11
+      }
+    }
+  ]
+}

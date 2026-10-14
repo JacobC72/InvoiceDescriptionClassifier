@@ -52,7 +52,7 @@ and fuzzy scoring."*
 ### 3.1 Pipeline
 
 ```
-raw_customer_invoices.csv (accounting export, 9,739 lines, 2,919 invoices)
+raw_customer_invoices.csv (accounting export, 9,739 lines, 2,919 invoices, Nov 2020 – Sep 2024)
         │
         ▼  notebooks/00_raw_data_labelling.ipynb
   keyword rules ─► filtered_labels.csv (weak, may be multi-label "Handle; Lock")
@@ -96,6 +96,9 @@ went from 0.118 to 0.047).
   description in train. The invoice-level split doesn't prevent this.
 - **Some labels are wrong**, e.g. *"[invoice line removed]"* (a paint) is
   labelled `Hinge`.
+- **Fire doors were filed under "Other".** The keyword rule `"fd30" → Other` sent 382
+  door-sized lines (mostly FD30 internal doors) to "Other", so the v1 matcher, which only ran on
+  "Internal Door" lines, never saw them.
 - **BERT ≈ SVM** (0.14 pt gap, within the ±0.9 pt 95% CI). The task is lexically
   separable, so TF-IDF is enough.
 - **Silhouette was the wrong yardstick** for embeddings that need to match descriptions to

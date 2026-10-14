@@ -104,18 +104,22 @@ Estimates assume one person working part-time. Each phase ends with something de
 - **Exit:** `uv run pytest` and CI pass; the PII guard blocks personal data at commit time and in CI.
 
 ### Phase 1 — Catalogue + gold set (3–5 days) ← most important phase
-- [ ] Define `Product` schema: `code, supplier, range, official_description, finish, glazing,
-      width_mm, height_mm, thickness_mm, fire_rating, core, price, source_url, aliases[]`.
-- [ ] Build `catalogue_v1.parquet` from the v1 scrapes, recovering codes as in the table
-      above. Add a data card and content hash. Deduplicate ranges that appear under several
-      suppliers.
-- [ ] Labelling guidelines: what counts as a match; bespoke/altered → NO_MATCH; multi-door lines.
-- [ ] Build `tools/label_app.py`: shows a line plus the **v1 matcher's top 5** (re-use B1 as
-      the candidate generator) → pick a code or NO_MATCH.
-- [ ] Label 400–600 of the 1,906 door lines, stratified by v1 score bucket and supplier,
-      time-split dev/test; re-label 50 for agreement. (`score_*_to_*.csv` inspection notes are a
-      head start.)
-- **Exit:** frozen `gold_dev` / `gold_test`, agreement score, catalogue coverage stat
+- [x] `Product` schema (`src/resolver/catalogue/schema.py`).
+- [x] `catalogue/catalogue_v1.csv` (3,822 variants: 2,585 real supplier codes, 1,237
+      generated keys) + `manifest.json` (sha256, load report) + `DATACARD.md`. CSV rather than
+      parquet: small, diffable, reviewable in PRs. A test fails if the committed CSV is stale.
+- [x] Code/size validation recovered from the code convention (width in inches or mm):
+      51 misaligned LPD codes caught and replaced.
+- [x] Baseline B1 adapter: the v1 matcher runs unchanged against the v2 catalogue
+      (`src/resolver/baselines/v1_matcher.py`).
+- [x] Gold sample (`resolver.gold.sample`): **500 items** (250 dev ≤ 31 Oct 2023 < 250 test),
+      stratified by v1 score with ≥30 per stratum. Population is 2,288 door lines, *including
+      382 fire-door lines that v1's keyword rules had filed under "Other"*.
+- [x] `eval/LABELLING_GUIDELINES.md` and `tools/label_app.py` (v1 candidates + fuzzy
+      search, multi-product and "≈ equally plausible" alternatives, NO_MATCH reasons,
+      confidence).
+- [ ] **Label the 500 items** (human). Then, at least a week later, blind re-label 50 for agreement.
+- **Exit:** labelled gold dev/test, agreement score, catalogue coverage stat
   (% of door lines that have a true code).
 
 ### Phase 2 — Eval harness + baselines (2–3 days)

@@ -21,3 +21,6 @@ __pycache__/
 .ipynb_checkpoints/
 .venv/
 .env
+
+# --- Gold set: contains invoice text. NEVER commit. ---
+eval/gold/

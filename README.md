@@ -36,10 +36,19 @@ uv run mypy
 uv run pre-commit install        # run the same checks on every commit
 ```
 
+Catalogue and gold set:
+
+```bash
+uv run python -m resolver.catalogue.build     # rebuild catalogue/catalogue_v1.csv from the raw scrapes
+uv run python -m resolver.gold.sample         # draw the gold set (needs the private invoice data)
+uv run --group tools streamlit run tools/label_app.py   # label it (see eval/LABELLING_GUIDELINES.md)
+```
+
 ## Repository layout
 
 ```
-src/resolver/           v2 package
+src/resolver/           v2 package (catalogue/, gold/, baselines/)
+catalogue/              door catalogue v1 (3,822 variants) + manifest + data card
 tests/                  v2 tests + characterisation tests of the v1 parser + a PII guard
 docs/                   audit, research, plan
 legacy/classifier/      v1 category classifier (scripts, FastAPI demo, notebooks, reports)
