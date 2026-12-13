@@ -154,7 +154,9 @@ Estimates assume one person working part-time. Each phase ends with something de
       fallback with halved scores when the gate empties) → RRF of BM25 + attribute agreement
       (with convention priors for unstated attributes) [+ optional CPU embeddings, fastembed
       `bge-small`].
-- [ ] Re-check on dev labels added after 14 Oct (see caveat).
+- [x] Re-check on dev labels added after 14 Oct (see caveat). *13 Dec 2026, 155 dev items:
+      hybrid no-dense top-1 82.4% / top-3 86.8% / top-20 96.7%; v1 matcher 69.2 / 79.1 / 89.0.
+      Exit met.*
 - **Exit:** Recall@20 ≥ 95% on dev.
 
   *Status 14 Oct 2026 (20 labelled dev lines with a product):*
@@ -199,8 +201,8 @@ Estimates assume one person working part-time. Each phase ends with something de
 - [ ] Ablations: Haiku vs a local Ollama model; full catalogue in the prompt on a sample.
 - [ ] Batch API pre-fill for large runs (50% cheaper) if spend ever matters.
 - (Cross-encoder reranker: deferred. Retrieval top-20 is already ~100% on dev; judge first.)
-- **Exit:** leaderboard v1 with $ and latency columns; chosen default pipeline. **Blocked on
-  more dev labels** (currently 47/250) for numbers worth comparing.
+- **Exit:** leaderboard v1 with $ and latency columns; chosen default pipeline. Labelling
+  stopped at 155 dev / 153 test (decided 13 Dec 2026); proceed with these.
 
 ### Phase 5 — Calibration & decision policy (1–2 days)
 - [ ] Temperature/isotonic calibration of reranker scores on dev.
