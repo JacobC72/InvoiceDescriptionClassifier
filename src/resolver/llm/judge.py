@@ -58,6 +58,6 @@ def judge(llm: LLMClient, text: str, candidates: pd.DataFrame) -> JudgeDecision:
         user=f"Invoice line: {scrubbed!r}\n\nCandidates:\n{listing}",
         schema=decision_schema(codes),
         prompt_version=PROMPT_VERSION,
-        max_tokens=400,
+        max_tokens=2048,  # headroom: Haiku 5.5's adaptive thinking counts toward max_tokens
     )
     return JudgeDecision.model_validate(result.model_dump())

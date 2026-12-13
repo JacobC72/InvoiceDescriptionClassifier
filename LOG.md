@@ -94,3 +94,42 @@ altered), 26 not_in_catalogue, 20 too_vague, 11 not_a_door, 4 bespoke_size.
 Tests: 182 passed, 3 xfailed.
 Decided: none.
 Next: the first paid run of b4 and b5 on dev, then leaderboard v1 with cost columns.
+
+## 2026-12-13 · First paid LLM run + leaderboard v1
+Did: Ran b4 and b5 on all 155 dev items, both with 0 fallbacks. Spend is **$0.0752**
+($0.0282 extraction, $0.0458 judge, plus $0.0012 from the crashed first attempt), against
+a $0.50 limit. One more billed call from that attempt (about $0.0004) isn't in the ledger.
+The first attempt crashed on line 4. Haiku 5.5's adaptive thinking counts toward
+`max_tokens`, so at 512 the JSON was cut off. The SDK's `parse()` then raised a pydantic
+error *before* usage was recorded, and that error wasn't one of the fallback types. Fixes:
+the client now calls `create()` with `output_config.format` (`anthropic.transform_schema`),
+records usage first, checks the stop reason, then validates. Invalid JSON is now an
+LLMError. Both prompts use `max_tokens=2048`. Answers are read from text blocks by type,
+after any thinking blocks. Haiku 5.5 prices in `budget.py` checked against the pricing
+page: correct. Cost and latency are now cache-independent: each cache entry stores its
+call's cost and API time, and hits replay them. So b5 counts its shared extractions, and a
+cached re-run reproduced the same $ and ms/line at $0 actual spend. Added `--with-llm`
+to `--system all` and a `$ / 1k lines` column. Leaderboard v1 (dev, n=155):
+b5 88.3% top-1 [81.4, 94.3] / 92.6% top-3 / 97.9% top-20, $0.477 per 1k lines, 4.1 s/line;
+b4 85.1 [77.4, 92.3] / 90.4 / 97.9, $0.182, 1.9 s/line; b3 no-dense 81.9 / 86.2 / 95.7.
+Coverage is still 0% at 98% precision. LLM altered F1 is 72.7%, against 75.0% for the
+rules, on 5 altered lines.
+Failure groups, from b5's 11 top-1 misses on the 94 dev match lines (b4 had 14; the judge
+fixed 4 and broke 1):
+- Judge error, 4: Galway bi-fold (judge chose NONE, though policy v3 says single door);
+  Melbourne (picked oak over the grey/ash finish, which b4 had right); Montreal light grey
+  (LPD laminate over Deanta); Tribeca black (NONE with the gold in the top 5).
+- Extraction error, 1: Coventry "fd" was not read as a fire door, so the FD candidates
+  ranked low.
+- Retrieval miss, 2: a textured 6-panel line with no range name (gold not in the top 20);
+  an oak shaker 4-panel line with no size (a Victorian shaker range ranked above the gold).
+- Label question, 4: Coventry prefinished (the LPD gold, but a Deanta Coventry also
+  fits); Mexicano white primed labelled FD60, though the line doesn't say fire rating; a
+  Carini line that says prefinished but is labelled unfinished; an oak shaker architrave
+  line with no size, labelled as a 762 door.
+- Judge on the 61 NO_MATCH lines: chose NONE on 42 and picked a code on 19 (2 high,
+  13 medium, 4 low). By reason: not_in_catalogue 8 of 26, too_vague 6 of 20, not_a_door
+  4 of 11, bespoke_size 1 of 4. These picks are what blocks 98% precision.
+Tests: 188 passed, 3 xfailed; ruff and mypy clean.
+Decided: none (bug fixes only, no prompt changes, per the task).
+Next: the user settles the 4 dev label questions, then judge_v3 prompt iteration.

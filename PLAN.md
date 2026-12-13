@@ -65,7 +65,9 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 3: size and line parser, PII scrubber, exact-code path, hybrid retrieval
 - [x] Phase 3: exit check on the larger dev set. Recall@20 = 96.7% (target ≥ 95%)
 - [x] Phase 4: LLM client, cache, budget guard, extract and judge prompts, b4/b5 matchers
-- [ ] Phase 4: first paid run, prompt iteration, ablations, leaderboard v1
+- [x] Phase 4: first paid run (b4, b5 on dev; $0.075) and leaderboard v1 with cost and
+      latency columns (13 Dec 2026)
+- [ ] Phase 4: prompt iteration, ablations
 - [ ] Phase 5: calibration, thresholds, one-time test run
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
 - [ ] Phase 7: CPU fine-tuning and retraining loop
@@ -85,40 +87,43 @@ These need a decision (via `/replan` where they change the plan):
    the system return a category-level answer for these instead of NO_MATCH?
 
 ## Next task
-**First paid LLM run: b4 (LLM extraction) and b5 (+ LLM judge) on dev, then leaderboard v1.**
-1. The user puts `ANTHROPIC_API_KEY=...` in `.env` (`cp .env.example .env`). Never print
-   or commit the key.
-2. Check the starting spend: `uv run python -m resolver.llm.spend` (should be $0).
-3. Run `uv run python -m resolver.eval.run --system b4_llm_extract`, then
-   `--system b5_llm_judge`. Dev only, never `--include-test`. Check the printed `LLM:`
-   line for spend, cache hits and fallbacks. **Any fallback means the numbers aren't a
-   clean LLM result**, so read `last_error` and fix the cause before trusting them.
-4. Read the dev failures (`eval/runs/<latest>_b5_llm_judge/failures.csv`, gitignored,
-   dev rows only) and group them: extraction error, judge error, retrieval miss, label
-   question.
-5. Publish a leaderboard with B0–B5:
-   `uv run python -m resolver.eval.run --system all --publish` covers B0–B3 only. Extend
-   `publish` (or the CLI) so the LLM systems' reports are included, with $ per 1,000 lines.
-6. Prompt iteration happens in a *separate* task. Here, only fix outright bugs (schema
-   errors, refusals).
+**Judge prompt iteration (judge_v3) on dev, aimed at the first paid run's failure groups.**
+Leaderboard v1 (dev): b5 is 88.3% top-1 [81.4, 94.3] / 92.6% top-3, $0.48 per 1k lines;
+b4 is 85.1 / 90.4 at $0.18. Of b5's 11 misses on match lines, 4 are judge errors. On the
+61 NO_MATCH lines the judge picked a code 19 times (2 at high confidence), and that is
+what blocks 98% precision. See LOG.md 2026-12-13 "First paid LLM run" for the groups.
+1. First, the user settles the 4 label questions in the label app (dev only), so the
+   prompt isn't tuned towards labels that may change. Then re-run b5, which is free from
+   the cache.
+2. Write `judge_v3` with a new `PROMPT_VERSION`. Targets:
+   - Choosing NONE on bi-fold lines: under policy v3, a Deanta bi-fold is single doors.
+   - Choosing NONE when the right code is in the shortlist with a stated colour or finish.
+   - Picking a code on NO_MATCH lines, especially not_a_door and not_in_catalogue.
+   - Telling LPD and Deanta apart when both sell the range.
+   Keep extraction at `extract_v2`, so only judge calls cost money (about $0.05 a run).
+3. Each iteration is one b5 run. Stop after at most 4 paid iterations, and keep the best
+   by top-1 *and* by the count of NO_MATCH lines with a high-confidence pick.
+4. Report b5 before and after with CIs. With n=94 match lines, one line is about 1.1
+   points, so say plainly when a change is within noise.
 
 Done when:
-1. b4 and b5 have run on all 155 dev items with 0 fallbacks.
-2. Total spend is recorded in LOG.md and is under $0.50.
-3. `docs/results.md` shows B0–B5 with cost and latency columns.
-4. The failure groups are written up in LOG.md (counts and range names only, no invoice
-   text).
-5. `uv run pytest` passes.
+1. judge_v3 (or later) has run on all 155 dev items with 0 fallbacks, and its spend is in
+   LOG.md (budget for this task: $0.30).
+2. `docs/results.md` has the new b5 row, plus the judge_v2 row kept for comparison.
+3. LOG.md lists what changed in the prompt and the effect on each failure group.
+4. `uv run pytest` passes.
 
 Gotchas:
-- Prompts are `extract_v2` and `judge_v2`. Neither has been sent yet, so the first run is
-  all cache misses. Re-runs are free (SQLite cache). Changing a prompt means bumping its
-  `PROMPT_VERSION`, and only the changed calls cost money.
-- Budget caps are $4 total and $1 per run (`RESOLVER_LLM_BUDGET_*`). The guard refuses a
-  call before it's made, which shows up as a fallback.
-- Leaderboard v0 (13 Dec 2026, dev): hybrid no-dense is 81.9% top-1 (CI 73–89), 86.2%
-  top-3, 95.7% top-20; the v1 matcher is 69.1 / 78.7 / 88.3. No system reaches 98%
-  precision, so coverage is 0% and NO_MATCH F1 is the "always NO_MATCH" value (56.5%)
-  until phase 5 calibration.
+- Spend so far is $0.075 of the $4 cap ($1 per run). The Anthropic Console is ground
+  truth: one call that crashed in the first attempt (about $0.0004) is missing from the
+  ledger. That bug is fixed.
+- Haiku 5.5 thinks adaptively, and thinking tokens count toward `max_tokens`. Both
+  prompts use 2048 now. Don't lower it.
+- Re-runs are free (SQLite cache). Cost and latency in `docs/results.md` are replayed
+  from the cache, so they're stable across re-runs. Publish with
+  `uv run python -m resolver.eval.run --system all --with-llm --publish`.
+- The b4/b5 altered F1 (72.7%) is slightly below the rule-based flag (75.0%), on only 5
+  altered dev lines. That's noise-level, but worth a look in the ablations task.
+- No test labels or test notes are read. Dev only.
 - The Streamlit label app doesn't reload changes in `src/`, so restart it after editing
   `resolver.*`.

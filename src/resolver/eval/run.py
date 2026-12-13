@@ -2,6 +2,7 @@
 
     uv run python -m resolver.eval.run                       # all baselines, dev only
     uv run python -m resolver.eval.run --system b1_v1_matcher --publish
+    uv run python -m resolver.eval.run --system all --with-llm --publish   # + b4/b5 (paid)
     uv run python -m resolver.eval.run --include-test        # the final, one-time test run
 
 Protocol: the ASSIGN threshold is chosen on **dev** (lowest threshold keeping precision >=
@@ -163,6 +164,7 @@ def evaluate(
         "target_precision": target,
         "threshold_from_dev": threshold,
         "reaches_target_on_dev": threshold is not None,
+        "n_unique_lines": len(cache),
         "ms_per_line": 1000 * elapsed / max(len(cache), 1),
         "dev": summarise(dev, effective),
         "dev_slices": {
@@ -188,8 +190,13 @@ def evaluate(
     return report, cases, effective
 
 
-def llm_summary(matcher: Matcher) -> dict[str, object] | None:
-    """Spend, cache and fallback counts for LLM-backed matchers (None otherwise)."""
+def llm_summary(matcher: Matcher, n_lines: int) -> dict[str, object] | None:
+    """Spend, cache and fallback counts for LLM-backed matchers (None otherwise).
+
+    usd_per_1k_lines is the pipeline cost (live calls + the stored cost of cache hits), so it
+    is the same on a cold run and a cached re-run, and b5 counts the extractions it shares
+    with b4.
+    """
     llm = getattr(matcher, "llm", None)
     if llm is None:
         return None
@@ -200,10 +207,34 @@ def llm_summary(matcher: Matcher) -> dict[str, object] | None:
         "cache_hits": llm.cache_hits,
         "run_spend_usd": llm.budget.run_spend,
         "total_spend_usd": llm.budget.total_spend(),
+        "pipeline_cost_usd": llm.pipeline_cost_usd,
+        "usd_per_1k_lines": 1000 * llm.pipeline_cost_usd / max(n_lines, 1),
+        "api_latency_s": llm.api_latency_s,
+        "live_api_s": llm.live_api_s,
         "fallbacks": getattr(matcher, "fallbacks", 0),
         "extract_fallbacks": getattr(base, "fallbacks", None),
         "last_error": getattr(matcher, "last_error", None) or getattr(base, "last_error", None),
     }
+
+
+def len_unique(report: dict[str, object]) -> int:
+    n = report["n_unique_lines"]
+    assert isinstance(n, int)
+    return n
+
+
+def uncached_ms_per_line(report: dict[str, object], llm_report: dict[str, object]) -> float:
+    """Latency as if nothing were cached: local work + the API time each answer originally took.
+
+    Wall-clock time of a cached re-run is near zero, and b5's shared extractions are cache
+    hits after b4 has run, so the measured time alone would flatter both.
+    """
+    n = len_unique(report)
+    ms = report["ms_per_line"]
+    live, replayed = llm_report["live_api_s"], llm_report["api_latency_s"]
+    assert isinstance(ms, float) and isinstance(live, float) and isinstance(replayed, float)
+    local_ms = ms * n - 1000 * live
+    return (local_ms + 1000 * replayed) / max(n, 1)
 
 
 def log_to_mlflow(report: dict[str, object], run_dir: Path, catalogue_sha: str) -> None:
@@ -254,8 +285,8 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
         "Acceptable = labelled product or a labeller's ≈ alternative.",
         "",
         "| System | Top-1 (acceptable) | 95% CI | Top-3 | Top-20 | Coverage @98% | "
-        "Precision | NO_MATCH F1 | Altered F1 | ms/line |",
-        "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "Precision | NO_MATCH F1 | Altered F1 | ms/line | $ / 1k lines |",
+        "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
     ]
     for r in reports:
         d = r["dev"]
@@ -265,7 +296,8 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
             f" | {fmt(d.get('top1_acceptable_ci95'))}"
             f" | {fmt(d['top3'])} | {fmt(d['top20'])} | {fmt(d.get('assign_coverage'))}"
             f" | {fmt(d.get('assign_precision'))} | {fmt(d.get('no_match_f1'))}"
-            f" | {fmt(d.get('altered_f1'))} | {fmt(r['ms_per_line'], pct=False)} |"
+            f" | {fmt(d.get('altered_f1'))} | {fmt(r['ms_per_line'], pct=False)}"
+            f" | {float(r.get('usd_per_1k_lines', 0.0)):.3f} |"  # type: ignore[arg-type]
         )
     lines += [
         "",
@@ -277,6 +309,11 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
         "",
         "Altered F1 = the altered flag (a stock door cut down or re-sized; labelling policy v2)",
         "on lines that have a code. B0-B3 share the rule-based flag; LLM systems add their own.",
+        "",
+        "Cost and latency are per unique dev line, as if nothing were cached: each cached answer",
+        "carries the cost and API time of the call that produced it. So b5 includes the",
+        "extraction calls it shares with b4. LLM rows use Claude Haiku 5.5 at list prices",
+        "(first-party API) and calls made one at a time; B0-B3 run locally at no API cost.",
         "",
     ]
     RESULTS_PATH.write_text("\n".join(lines), encoding="utf-8")
@@ -290,6 +327,11 @@ def main() -> None:
     parser.add_argument("--include-test", action="store_true")
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--mlflow", action="store_true")
+    parser.add_argument(
+        "--with-llm",
+        action="store_true",
+        help="with --system all, also run the paid LLM systems (free once cached; budget-guarded)",
+    )
     args = parser.parse_args()
 
     gold = load_gold()
@@ -305,16 +347,21 @@ def main() -> None:
         examples = sorted(missing)[:5]
         print(f"WARNING: {len(missing)} labelled codes are not in the catalogue: {examples}")
 
-    names = list(SYSTEMS) if args.system == "all" else [args.system]
+    if args.system == "all":
+        names = list(SYSTEMS) + (list(LLM_SYSTEMS) if args.with_llm else [])
+    else:
+        names = [args.system]
     reports = []
     for name in names:
         matcher = {**SYSTEMS, **LLM_SYSTEMS}[name](catalogue)
         report, cases, effective = evaluate(matcher, gold, args.target, args.include_test)
         report["n_labelled"] = len(gold)
         report["catalogue_sha256"] = catalogue_sha
-        llm_report = llm_summary(matcher)
+        llm_report = llm_summary(matcher, len_unique(report))
         if llm_report:
             report["llm"] = llm_report
+            report["usd_per_1k_lines"] = llm_report["usd_per_1k_lines"]
+            report["ms_per_line"] = uncached_ms_per_line(report, llm_report)
             print(f"  LLM: {llm_report}")
             if llm_report["last_error"]:
                 print(

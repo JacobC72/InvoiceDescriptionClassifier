@@ -11,10 +11,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-# USD per million tokens (Anthropic first-party API, prompts <= 100K tokens; checked Oct 2026).
-# (input, output, cache_read, cache_write). Input/output are published prices. Cache rates
-# for Haiku are ASSUMED at the usual 0.1x (read) / 1.25x (5-min write) of input; check the
-# pricing page before relying on them. They are tiny either way at this project's volume.
+# USD per million tokens (Anthropic first-party API, prompts <= 100K tokens).
+# (input, output, cache_read, cache_write); cache_write is the 5-minute rate. Checked against
+# platform.claude.com/docs/en/about-claude/pricing on 13 Dec 2026.
 PRICES_PER_MTOK: dict[str, tuple[float, float, float, float]] = {
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
     "claude-sonnet-5-5": (2.00, 10.00, 0.20, 2.50),

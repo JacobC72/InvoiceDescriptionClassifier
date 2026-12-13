@@ -3,15 +3,18 @@
     result = llm.structured(purpose="extract", system=..., user=..., schema=MyModel,
                             prompt_version="extract_v1")
 
-Order of operations: disk cache -> budget check (worst case) -> API call -> validate ->
-record actual spend -> cache. Refusals and truncated outputs raise rather than returning
-half-parsed data, so callers fall back to the rule-based path.
+Order of operations: disk cache -> budget check (worst case) -> API call -> record actual
+spend -> check stop reason -> validate -> cache. Refusals, truncated outputs and invalid JSON
+raise LLMError rather than returning half-parsed data, so callers fall back to the rule-based
+path.
 """
 
+import time
 from typing import Any, Protocol, cast
 
 import anthropic
-from pydantic import BaseModel
+from anthropic import transform_schema
+from pydantic import BaseModel, ValidationError
 
 from resolver.llm.budget import BudgetGuard, Usage
 from resolver.llm.cache import ResponseCache, cache_key
@@ -23,7 +26,7 @@ class LLMError(RuntimeError):
 
 
 class MessagesAPI(Protocol):
-    def parse(self, **kwargs: Any) -> Any: ...
+    def create(self, **kwargs: Any) -> Any: ...
 
 
 class LLMClient:
@@ -42,6 +45,12 @@ class LLMClient:
         self._messages = messages_api
         self.calls = 0
         self.cache_hits = 0
+        # Pipeline accounting: what every answer used would cost / take *without* the disk
+        # cache (live calls plus the stored figures of cache hits). Real money spent is
+        # budget.run_spend; live_api_s is time actually spent waiting on the API this run.
+        self.pipeline_cost_usd = 0.0
+        self.api_latency_s = 0.0
+        self.live_api_s = 0.0
 
     @property
     def messages(self) -> MessagesAPI:
@@ -76,20 +85,29 @@ class LLMClient:
         )
         if (hit := self.cache.get(key)) is not None:
             self.cache_hits += 1
-            return schema.model_validate_json(hit)
+            self.pipeline_cost_usd += hit.cost_usd
+            self.api_latency_s += hit.latency_s
+            return schema.model_validate_json(hit.value)
 
         # Conservative token estimate (~3 chars/token) for the worst-case budget check.
         est_input = (len(system) + len(user) + len(str(schema.model_json_schema()))) // 3
         self.budget.check(model, est_input, max_tokens)
 
+        messages = self.messages  # outside the timer: client creation isn't API latency
+        start = time.perf_counter()
         try:
-            response = self.messages.parse(
+            # create(), not parse(): parse() validates inside the SDK, so a truncated reply
+            # raised there before its (billed) usage could be recorded. Here every billed
+            # call reaches the ledger first, and validation failures become an LLMError.
+            response = messages.create(
                 model=model,
                 max_tokens=max_tokens,
-                output_config={"effort": self.settings.effort},
+                output_config={
+                    "effort": self.settings.effort,
+                    "format": {"type": "json_schema", "schema": transform_schema(schema)},
+                },
                 system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": user}],
-                output_format=schema,
             )
         except TypeError as e:
             # SDK 1.x reports missing credentials as a TypeError at request time.
@@ -98,9 +116,11 @@ class LLMClient:
             raise LLMError(
                 "No Anthropic credentials: set ANTHROPIC_API_KEY in the environment or .env"
             ) from e
+        latency = time.perf_counter() - start
         self.calls += 1
+        self.live_api_s += latency
         usage = response.usage
-        self.budget.record(
+        cost = self.budget.record(
             model,
             Usage(
                 input_tokens=usage.input_tokens,
@@ -116,10 +136,17 @@ class LLMClient:
             details = getattr(response, "stop_details", None)
             raise LLMError(f"Model refused ({getattr(details, 'category', None)})")
         if response.stop_reason == "max_tokens":
+            # Thinking tokens count toward max_tokens on Haiku 5.5 (adaptive thinking).
             raise LLMError(f"Output truncated at max_tokens={max_tokens}")
-        parsed = response.parsed_output
-        if parsed is None:
-            raise LLMError("No parsed output returned")
-        result = schema.model_validate(parsed)
-        self.cache.put(key, result.model_dump_json())
+        # Select by type: adaptive thinking can put thinking blocks before the answer.
+        text = "".join(b.text for b in response.content if getattr(b, "type", None) == "text")
+        if not text:
+            raise LLMError("No text output returned")
+        try:
+            result = schema.model_validate_json(text)
+        except ValidationError as e:
+            raise LLMError(f"Output failed schema validation: {e.error_count()} error(s)") from e
+        self.pipeline_cost_usd += cost
+        self.api_latency_s += latency
+        self.cache.put(key, result.model_dump_json(), cost_usd=cost, latency_s=latency)
         return result

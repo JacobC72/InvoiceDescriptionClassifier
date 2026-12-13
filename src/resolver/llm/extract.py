@@ -59,7 +59,7 @@ def extract(llm: LLMClient, text: str, range_vocabulary: tuple[str, ...]) -> Doo
         user=f"Line: {scrubbed!r}",
         schema=DoorExtraction,
         prompt_version=PROMPT_VERSION,
-        max_tokens=512,
+        max_tokens=2048,  # headroom: Haiku 5.5's adaptive thinking counts toward max_tokens
     )
 
 
