@@ -50,6 +50,13 @@ file is the short operational view, and the two are kept consistent.
   sold as single leaves. The catalogue check showed LPD and XL do sell sets. This
   supersedes guideline rule 6 ("a single door is not a match for a pair") and the
   judge_v2 rule that "pair" rules out a single door.
+- **Test labels are audited by model-independent checks** (decided 13 Dec 2026).
+  Rule-based checks for the label-error types found on dev flag test items into the
+  label app's re-check queue. Only counts are printed, and the user reviews each item.
+  The checks use only the line, the label and the catalogue, never model predictions,
+  and run on every test item. Reason: dev showed label errors from the label app's
+  search blind spot and missed supplier alternatives. Fixing test labels only where a
+  model disagrees would bias the final score upwards.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -68,6 +75,7 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 4: first paid run (b4, b5 on dev; $0.075) and leaderboard v1 with cost and
       latency columns (13 Dec 2026)
 - [x] Phase 4: judge prompt iteration, judge_v4 chosen (13 Dec 2026)
+- [ ] Phase 4: test-label audit (checks from dev label errors) before phase 5
 - [ ] Phase 4: ablations
 - [ ] Phase 5: calibration, thresholds, one-time test run
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
@@ -88,7 +96,37 @@ These need a decision (via `/replan` where they change the plan):
    the system return a category-level answer for these instead of NO_MATCH?
 
 ## Next task
-**Phase 4 ablations, after the user settles 4 dev label questions.**
+**Test-label audit: re-check queue checks for the label-error types found on dev.**
+Dev turned up 9 label errors (LOG.md 2026-12-13). Test was labelled with the same app,
+so it probably has the same kinds. Claude never reads test items; code flags them, and
+the user reviews.
+1. In `resolver.gold.recheck`, add checks that use only the line text, the label and
+   catalogue v1:
+   - **Finish conflict:** the line states a finish (prefinished / unfinished / primed,
+     in any spelling) and a labelled code has a different one.
+   - **NO_MATCH with a catalogue hit:** a not_in_catalogue or too_vague label where the
+     catalogue has a product of the named range at the stated size (±10 mm).
+   - **Second supplier:** a match label where another supplier sells the same range at
+     that size and finish, the line names no supplier, and that product isn't an ≈.
+   - **Unstated fire rating:** a labelled code is fire-rated but the line says nothing
+     about fire.
+   Each flag gets a reason and an audit date (`AUDIT_V1_DATE`), so saving the label
+   again clears it, as in the v2/v3 queue.
+2. Run the checks on **dev** first. Claude may read dev flags: report how many are real
+   label errors and how many are false alarms, and tune the checks on dev only.
+3. Run on test, print counts per check only, and hand over to the user to work through
+   "Next test re-check" in the app.
+4. Re-publish dev (free from the cache).
+
+Done when:
+1. The checks are in `recheck.py`, with tests on synthetic lines.
+2. Dev flags have been reviewed, with per-check counts of real errors and false alarms
+   recorded in LOG.md.
+3. Test flag counts are in LOG.md (counts only), and the user has cleared the test queue.
+4. `uv run pytest` passes. No API spend.
+
+## Queued after the next task
+**Phase 4 ablations.**
 Current default: b5 with judge_v4: 96.8% top-1, **51.0% coverage at 98% precision**
 (79 lines assigned, 0 wrong), NO_MATCH F1 88.2%, $0.59 per 1k lines, about 4 s/line.
 See the LOG.md entries of 2026-12-13.
@@ -135,7 +173,7 @@ Gotchas:
   altered dev lines. That's noise-level, but worth a look in the ablations task.
 - No test labels or test notes are read. Dev only.
 - The label app's catalogue search under-ranks LPD "Pre Finished" products when a line
-  says "prefinished", and it searches the whole multi-line text. No other dev label was
-  affected. Test can't be audited without reading it, so this is a known risk there.
+  says "prefinished", and it searches the whole multi-line text (fixed in f6b0f5f).
+  The test-label audit (next task) covers labels made before the fix.
 - The Streamlit label app doesn't reload changes in `src/`, so restart it after editing
   `resolver.*`.

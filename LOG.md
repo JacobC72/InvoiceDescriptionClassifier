@@ -223,3 +223,16 @@ GPU, Ollama not installed.
 Decided: none (label fixes only).
 Next: the ablations task in PLAN.md; the user to decide on a test-label audit and on
 "invoice text in committed files" (both would be plan changes).
+
+## 2026-12-13 · Replan: test-label audit before the ablations
+Did: No code. Impact check: no decision contradicted. "Test labels are never read for
+anything but counts" still holds, because code flags and the user reviews, as with the
+v2/v3 queues. No rework; the task extends `resolver.gold.recheck` and the app's queue.
+The ablations slip one task (moved unchanged to "Queued after the next task"). The user
+proposed a subagent to audit test; Claude recommended deterministic checks instead, as
+they are reproducible, auditable and need no model to read test text. The user agreed.
+The user is fine with a local model for the ablation, CPU only.
+Decided: test labels are audited by model-independent checks (finish conflict, NO_MATCH
+despite a catalogue hit, missing second-supplier ≈, unstated fire rating), never by
+model predictions, so the final test score isn't biased upwards.
+Next: implement the checks, validate them on dev, then the user clears the test queue.
