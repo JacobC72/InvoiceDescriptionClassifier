@@ -19,7 +19,7 @@ from resolver.llm.client import LLMClient, LLMError
 from resolver.llm.config import LLMSettings
 from resolver.llm.extract import DoorExtraction, merge
 from resolver.llm.extract import system_prompt as extract_prompt
-from resolver.llm.judge import decision_schema
+from resolver.llm.judge import decision_schema, decision_schema_v2
 from resolver.llm.judge import system_prompt as judge_prompt
 from resolver.llm.matchers import LLMJudgeMatcher
 from resolver.normalise.dimensions import Size
@@ -276,6 +276,14 @@ def test_merge_llm_made_to_measure_is_not_altered() -> None:
 def test_prompts_follow_policy_v2() -> None:
     assert "before** the alteration" in judge_prompt()
     assert "made_to_measure" in extract_prompt(("Ely",))
+
+
+def test_frozen_judge_prompts_still_load_with_their_own_schema() -> None:
+    # Comparison rows replay cached answers: the prompt file and field order must not drift.
+    for version in ("judge_v2", "judge_v4"):
+        assert "before** the alteration" in judge_prompt(version)
+    assert next(iter(decision_schema_v2(("A1",)).model_fields)) == "choice"
+    assert next(iter(decision_schema(("A1",)).model_fields)) == "reason"  # reason first from v4
 
 
 def test_judge_schema_only_allows_candidates_or_none() -> None:

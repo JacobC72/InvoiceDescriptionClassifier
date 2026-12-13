@@ -6,13 +6,14 @@ Dev split. ASSIGN threshold chosen on dev for ≥98% precision. Acceptable = lab
 
 | System | Top-1 (acceptable) | 95% CI | Top-3 | Top-20 | Coverage @98% | Precision | NO_MATCH F1 | Altered F1 | ms/line | $ / 1k lines |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `b0_exact_code` | 0.0% | [0.0%, 0.0%] | 0.0% | 0.0% | 0.0% | n/a | 57.1% | 75.0% | 0.15 | 0.000 |
-| `b1_v1_matcher` | 69.9% | [60.7%, 78.6%] | 79.6% | 88.2% | 0.0% | n/a | 57.1% | 75.0% | 27.25 | 0.000 |
-| `b2_bm25` | 60.2% | [50.0%, 70.1%] | 80.6% | 91.4% | 0.0% | n/a | 57.1% | 75.0% | 12.98 | 0.000 |
-| `b3_hybrid_no_dense` | 86.0% | [78.0%, 92.8%] | 88.2% | 96.8% | 0.0% | n/a | 57.1% | 75.0% | 24.66 | 0.000 |
-| `b3_hybrid` | 76.3% | [67.8%, 84.6%] | 86.0% | 97.8% | 0.0% | n/a | 57.1% | 75.0% | 56.53 | 0.000 |
-| `b4_llm_extract` | 89.2% | [82.4%, 95.2%] | 92.5% | 98.9% | 0.0% | n/a | 57.1% | 72.7% | 1893.65 | 0.182 |
-| `b5_llm_judge` | 92.5% | [86.8%, 97.2%] | 94.6% | 98.9% | 0.0% | n/a | 57.1% | 72.7% | 4124.84 | 0.477 |
+| `b0_exact_code` | 0.0% | [0.0%, 0.0%] | 0.0% | 0.0% | 0.0% | n/a | 57.1% | 75.0% | 0.14 | 0.000 |
+| `b1_v1_matcher` | 69.9% | [60.7%, 78.6%] | 79.6% | 88.2% | 0.0% | n/a | 57.1% | 75.0% | 22.46 | 0.000 |
+| `b2_bm25` | 60.2% | [50.0%, 70.1%] | 80.6% | 91.4% | 0.0% | n/a | 57.1% | 75.0% | 9.91 | 0.000 |
+| `b3_hybrid_no_dense` | 86.0% | [78.0%, 92.8%] | 88.2% | 96.8% | 0.0% | n/a | 57.1% | 75.0% | 20.22 | 0.000 |
+| `b3_hybrid` | 76.3% | [67.8%, 84.6%] | 86.0% | 97.8% | 0.0% | n/a | 57.1% | 75.0% | 37.52 | 0.000 |
+| `b4_llm_extract` | 89.2% | [82.4%, 95.2%] | 92.5% | 98.9% | 0.0% | n/a | 57.1% | 72.7% | 1885.08 | 0.182 |
+| `b5_llm_judge` | 95.7% | [90.7%, 99.0%] | 95.7% | 98.9% | 0.0% | n/a | 57.1% | 72.7% | 3889.37 | 0.595 |
+| `b5_llm_judge_v2` | 92.5% | [86.8%, 97.2%] | 94.6% | 98.9% | 0.0% | n/a | 57.1% | 72.7% | 4125.94 | 0.477 |
 
 Coverage = share of all dev lines coded automatically. 0% coverage means the system
 never reaches 98% precision on dev at any threshold, so the safe policy assigns nothing
@@ -27,3 +28,8 @@ Cost and latency are per unique dev line, as if nothing were cached: each cached
 carries the cost and API time of the call that produced it. So b5 includes the
 extraction calls it shares with b4. LLM rows use Claude Haiku 5.5 at list prices
 (first-party API) and calls made one at a time; B0-B3 run locally at no API cost.
+
+`b5_llm_judge` uses the current judge prompt (`judge_v4`). Rows named
+`b5_llm_judge_vN` are other judge prompts on the same extraction, kept for
+comparison. With 93 match lines, one line is about 1.1 points of top-1, and the
+judge's answers vary a little between runs, so treat one-line differences as noise.

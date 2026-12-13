@@ -153,3 +153,49 @@ extraction error 1 (Coventry "fd"), retrieval miss 2 (textured 6-panel, oak shak
 lines (2 high).
 Decided: none.
 Next: judge_v3 prompt iteration.
+
+## 2026-12-13 · Label app search fix + judge prompt iteration (judge_v3 to v5)
+Did: Label app search (`resolver.gold.search`): "pre finished" / "un finished" are
+normalised on both sides, ties break towards the line's width, and the default query is
+the first line only. The user's "carini prefinished" query now puts the right code first
+(it was 667th). Judge: v2's cached reasons were replayed at $0 (budget 0, so any cache
+miss is refused). They showed the judge naming a conflict and picking anyway, guessing
+when no range is named, and misreading thickness, bi-folds and colour. Four paid runs,
+all 155 dev lines, 0 fallbacks, $0.257 in all (total project spend $0.332):
+- v3 ($0.061): any stated conflict means NONE; thickness never disqualifies; colour
+  words; pairs and bi-folds judged within the named range; external cues ("hardwood",
+  "door and frame"); reason written before the choice. Top-1 rose from 92.5 to 94.6;
+  NO_MATCH picks fell from 19 to 4 (none high); coverage at 98% rose from 0 to 18.1%.
+  Fixed: Galway bi-fold, Melbourne grey, Coventry "fd". New miss: a Galway line with a
+  trimmed height.
+- v4 ($0.065): material must match (ash isn't oak; laminate only if stated); an exact
+  stock width with a slightly shorter height is a trimmed stock door. Top-1 95.7
+  [90.7, 99.0]; coverage 20.0%; NO_MATCH picks 3, none high.
+- v5 ($0.066): the trim rule excludes stated stock heights. Not adopted: top-1 94.6,
+  coverage back to 0%. The Montreal 686 line (supplier label in question) flipped to a
+  wrong *high*-confidence pick, and an unrelated line flipped to NONE (run-to-run noise).
+- Before committing: the v3-v5 prompts quoted dev-line fragments as examples (a range
+  misspelling, two generic-door phrases, a trimmed size), and v2's alteration example
+  matches a dev line. That breaks "no invoice text in committed files". v4's examples
+  were rewritten as synthetic ones and re-run ($0.064): **same 4 misses, NO_MATCH picks 2
+  (none high), top-1 95.7%, but coverage 0%**. The only change is the Montreal 686 line,
+  from medium to high confidence. This synthetic v4 is the committed default. v3 and v5
+  were deleted (numbers above only). v2's file is unchanged, so its frozen row stays
+  valid; its example can be replaced when v2 is retired.
+Lesson: on 155 lines, coverage at 98% precision is decided by single high-confidence
+answers, and small prompt wording changes move them. Don't tune prompts against
+coverage; phase 5 calibration has to handle it.
+v4's 4 remaining misses: the oak shaker line with no size (NONE is reasonable); the
+Montreal 686 supplier label; Tribeca (the catalogue says prefinished, the line says
+primed); textured 6-panel (a retrieval miss). Cost went from $0.48 to $0.59 per 1k lines,
+because the reason now comes before the choice (more output tokens).
+Label questions for the user (dev, label-app item numbers): #131 and #256, the Montreal
+light grey lines, labelled with different suppliers, though neither line names one (rule
+5: ✔ + ≈); #85, a Ravello line labelled not_in_catalogue although the Deanta Ravello
+prefinished glazed 686 is in catalogue v1; #269, Cambridge 726 x 2040 labelled too_vague
+("size doesn't exist"), though catalogue v1 lists it; #264, Tribeca "primed black": is
+the solid Black Tribeca really only prefinished?
+Tests: 195 passed, 3 xfailed; ruff and mypy clean.
+Decided: judge_v4 (synthetic examples) is the default b5 prompt; judge_v2 stays as the
+frozen comparison row. Prompt examples must be synthetic.
+Next: the user settles the 4 label questions (5 items), then the phase 4 ablations.

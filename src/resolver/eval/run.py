@@ -45,6 +45,7 @@ from resolver.gold.schema import (
     latest_labels,
     read_jsonl,
 )
+from resolver.llm.judge import PROMPT_VERSION as JUDGE_VERSION
 from resolver.llm.matchers import LLMExtractMatcher, LLMJudgeMatcher
 from resolver.normalise.dimensions import parse_sizes
 from resolver.normalise.parse import normalise_text
@@ -66,6 +67,8 @@ SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {
 LLM_SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {
     "b4_llm_extract": LLMExtractMatcher,
     "b5_llm_judge": LLMJudgeMatcher,
+    # Frozen earlier judge prompt, kept on the leaderboard for comparison (cached: free).
+    "b5_llm_judge_v2": lambda catalogue: LLMJudgeMatcher(catalogue, prompt_version="judge_v2"),
 }
 
 
@@ -314,6 +317,11 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
         "carries the cost and API time of the call that produced it. So b5 includes the",
         "extraction calls it shares with b4. LLM rows use Claude Haiku 5.5 at list prices",
         "(first-party API) and calls made one at a time; B0-B3 run locally at no API cost.",
+        "",
+        f"`b5_llm_judge` uses the current judge prompt (`{JUDGE_VERSION}`). Rows named",
+        "`b5_llm_judge_vN` are other judge prompts on the same extraction, kept for",
+        "comparison. With 93 match lines, one line is about 1.1 points of top-1, and the",
+        "judge's answers vary a little between runs, so treat one-line differences as noise.",
         "",
     ]
     RESULTS_PATH.write_text("\n".join(lines), encoding="utf-8")

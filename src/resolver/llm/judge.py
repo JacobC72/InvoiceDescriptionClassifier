@@ -14,7 +14,13 @@ from pydantic import BaseModel, create_model
 from resolver.llm.client import LLMClient
 from resolver.normalise.pii import scrub
 
-PROMPT_VERSION = "judge_v2"  # v2: altered stock doors -> base door, not NONE
+# v2: altered stock doors -> base door, not NONE.
+# v4: any stated conflict -> NONE; thickness never disqualifies; colour and material words
+#     (laminate only if stated); pairs and bi-folds judged within the named range;
+#     external-door cues; a stock width with a slightly shorter height is a trimmed stock
+#     door; reason before choice. (v3 and v5 were dev iterations, recorded in LOG.md
+#     2026-12-13; their files were removed because their examples quoted dev lines.)
+PROMPT_VERSION = "judge_v4"
 NONE = "NONE"
 
 
@@ -25,11 +31,24 @@ class JudgeDecision(BaseModel):
 
 
 @cache
-def system_prompt() -> str:
-    return (files("resolver.llm") / "prompts" / f"{PROMPT_VERSION}.md").read_text(encoding="utf-8")
+def system_prompt(version: str = PROMPT_VERSION) -> str:
+    return (files("resolver.llm") / "prompts" / f"{version}.md").read_text(encoding="utf-8")
 
 
 def decision_schema(codes: tuple[str, ...]) -> type[BaseModel]:
+    # Field order is generation order: the reason comes first so the choice follows from
+    # the check, instead of the reason justifying a choice already made.
+    choices = cast(Any, Literal.__getitem__((*codes, NONE)))
+    return create_model(
+        "JudgeChoice",
+        reason=(str, ...),
+        choice=(choices, ...),
+        confidence=(cast(Any, Literal["high", "medium", "low"]), ...),
+    )
+
+
+def decision_schema_v2(codes: tuple[str, ...]) -> type[BaseModel]:
+    """judge_v2's field order (choice first), kept so its cached answers stay valid."""
     choices = cast(Any, Literal.__getitem__((*codes, NONE)))
     return create_model(
         "JudgeChoice",
@@ -48,16 +67,19 @@ def describe(row: pd.Series) -> str:
     )
 
 
-def judge(llm: LLMClient, text: str, candidates: pd.DataFrame) -> JudgeDecision:
+def judge(
+    llm: LLMClient, text: str, candidates: pd.DataFrame, version: str = PROMPT_VERSION
+) -> JudgeDecision:
     scrubbed, _ = scrub(text)
     codes = tuple(str(c) for c in candidates["code"])
     listing = "\n".join(describe(row) for _, row in candidates.iterrows())
+    schema = decision_schema_v2(codes) if version == "judge_v2" else decision_schema(codes)
     result = llm.structured(
         purpose="judge",
-        system=system_prompt(),
+        system=system_prompt(version),
         user=f"Invoice line: {scrubbed!r}\n\nCandidates:\n{listing}",
-        schema=decision_schema(codes),
-        prompt_version=PROMPT_VERSION,
+        schema=schema,
+        prompt_version=version,
         max_tokens=2048,  # headroom: Haiku 5.5's adaptive thinking counts toward max_tokens
     )
     return JudgeDecision.model_validate(result.model_dump())

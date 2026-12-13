@@ -15,6 +15,7 @@ from resolver.llm.budget import BudgetExceededError
 from resolver.llm.client import LLMClient, LLMError
 from resolver.llm.extract import extract, merge
 from resolver.llm.judge import NONE, judge
+from resolver.llm.judge import PROMPT_VERSION as JUDGE_VERSION
 from resolver.normalise.parse import parse_line
 from resolver.retrieve.hybrid import HybridMatcher
 
@@ -57,8 +58,15 @@ class LLMJudgeMatcher:
     name = "b5_llm_judge"
 
     def __init__(
-        self, catalogue: pd.DataFrame, llm: LLMClient | None = None, top_n: int = 10
+        self,
+        catalogue: pd.DataFrame,
+        llm: LLMClient | None = None,
+        top_n: int = 10,
+        prompt_version: str = JUDGE_VERSION,
     ) -> None:
+        if prompt_version != JUDGE_VERSION:
+            self.name = f"b5_llm_{prompt_version}"  # a frozen earlier prompt, for comparison
+        self.prompt_version = prompt_version
         self.llm = llm or LLMClient()
         self.base = LLMExtractMatcher(catalogue, self.llm)
         self.catalogue = catalogue.set_index("code", drop=False)
@@ -75,7 +83,12 @@ class LLMJudgeMatcher:
             return ranked
         shortlist = ranked[: self.top_n]
         try:
-            decision = judge(self.llm, text, self.catalogue.loc[[r.code for r in shortlist]])
+            decision = judge(
+                self.llm,
+                text,
+                self.catalogue.loc[[r.code for r in shortlist]],
+                self.prompt_version,
+            )
         except LLM_FAILURES as e:
             self.fallbacks += 1
             self.last_error = f"{type(e).__name__}: {e}"

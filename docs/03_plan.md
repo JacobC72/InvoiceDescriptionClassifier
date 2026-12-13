@@ -176,9 +176,10 @@ Estimates assume one person working part-time. Each phase ends with something de
   revisited with more labels (and as a fallback when the size gate fails).
 
 ### Phase 4 — LLM extraction, reranking, LLM judge (3–4 days)
-- [x] `resolver.llm.client`: Anthropic SDK (`messages.parse` → Pydantic), Claude Haiku 5.5
-      at effort `low`, timeout + SDK retries, system-prompt caching, explicit handling of
-      refusals / truncation / missing credentials.
+- [x] `resolver.llm.client`: Anthropic SDK (`messages.create` with a JSON-schema
+      `output_config.format`, validated into Pydantic *after* usage is recorded), Claude
+      Haiku 5.5 at effort `low`, timeout + SDK retries, system-prompt caching, explicit
+      handling of refusals / truncation / invalid JSON / missing credentials.
 - [x] **Disk cache** (SQLite) keyed on model + prompt version + system + input + schema:
       re-runs are free; a prompt change re-queries only what changed.
 - [x] **Budget guard**: persistent spend ledger; *worst-case* cost checked **before** every
@@ -195,9 +196,14 @@ Estimates assume one person working part-time. Each phase ends with something de
       hits, fallbacks and the last error.
 - [x] Tests with a fake Messages API (no network, no spend): caching, both caps, refusal and
       truncation, PII scrubbing, merge policy, enum-constrained judge, graceful fallback.
-- [ ] **First paid run** (needs `ANTHROPIC_API_KEY`): `b4` and `b5` on dev. Expected cost is
-      well under $0.10 for the current dev labels.
-- [ ] Iterate prompts on dev failures (bump `PROMPT_VERSION`, re-run: only changed calls cost).
+- [x] **First paid run** (13 Dec 2026): `b4` and `b5` on dev, 0 fallbacks, $0.075. Found
+      and fixed: Haiku 5.5's thinking counts toward `max_tokens` (now 2048), and a truncated
+      reply crashed the run before its usage was recorded.
+- [x] Iterate prompts on dev failures (13 Dec 2026): judge_v2 → v5 in 4 paid runs ($0.26);
+      **judge_v4 chosen**: 95.7% top-1 (v2: 92.5%), and codes picked on NO_MATCH lines fell
+      from 19 to 2. Coverage at 98% precision is 0% or 20% depending on one ambiguous
+      line's confidence (see LOG.md), so it waits for phase 5. Leaderboard v1 has
+      $ / 1k lines and latency columns that are cache-independent.
 - [ ] Ablations: Haiku vs a local Ollama model; full catalogue in the prompt on a sample.
 - [ ] Batch API pre-fill for large runs (50% cheaper) if spend ever matters.
 - (Cross-encoder reranker: deferred. Retrieval top-20 is already ~100% on dev; judge first.)

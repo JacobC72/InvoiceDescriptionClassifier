@@ -67,7 +67,8 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 4: LLM client, cache, budget guard, extract and judge prompts, b4/b5 matchers
 - [x] Phase 4: first paid run (b4, b5 on dev; $0.075) and leaderboard v1 with cost and
       latency columns (13 Dec 2026)
-- [ ] Phase 4: prompt iteration, ablations
+- [x] Phase 4: judge prompt iteration, judge_v4 chosen (13 Dec 2026)
+- [ ] Phase 4: ablations
 - [ ] Phase 5: calibration, thresholds, one-time test run
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
 - [ ] Phase 7: CPU fine-tuning and retraining loop
@@ -87,35 +88,44 @@ These need a decision (via `/replan` where they change the plan):
    the system return a category-level answer for these instead of NO_MATCH?
 
 ## Next task
-**Judge prompt iteration (judge_v3) on dev, aimed at the first paid run's failure groups.**
-Leaderboard v1 (dev, after the label corrections): b5 is 92.5% top-1 / 94.6% top-3,
-$0.48 per 1k lines; b4 is 89.2 / 92.5 at $0.18. Of b5's 7 misses on the 93 match lines,
-4 are judge errors. On the 62 NO_MATCH lines the judge picked a code 19 times (2 at high
-confidence), and that is what blocks 98% precision. See the LOG.md entries of
-2026-12-13 for the groups.
-1. Re-run b5 first, so the baseline is today's (free from the cache).
-2. Write `judge_v3` with a new `PROMPT_VERSION`. Targets:
-   - Choosing NONE on bi-fold lines: under policy v3, a Deanta bi-fold is single doors.
-   - Choosing NONE when the right code is in the shortlist with a stated colour or finish.
-   - Picking a code on NO_MATCH lines, especially not_a_door and not_in_catalogue.
-   - Telling LPD and Deanta apart when both sell the range.
-   Keep extraction at `extract_v2`, so only judge calls cost money (about $0.05 a run).
-3. Each iteration is one b5 run. Stop after at most 4 paid iterations, and keep the best
-   by top-1 *and* by the count of NO_MATCH lines with a high-confidence pick.
-4. Report b5 before and after with CIs. With n=93 match lines, one line is about 1.1
-   points, so say plainly when a change is within noise.
+**Phase 4 ablations, after the user settles 4 dev label questions.**
+Current default: b5 with judge_v4, 95.7% top-1 [90.7, 99.0], $0.59 per 1k lines, about
+4 s/line. Coverage at 98% precision is 0%. One wrong high-confidence pick (Montreal
+686, a supplier label in question) decides it; an earlier wording of the same prompt got
+20%. See LOG.md 2026-12-13 "judge prompt iteration".
+1. The user settles the label questions in the label app (dev, item numbers in LOG.md):
+   the two Montreal light grey lines, labelled with different suppliers (rule 5 says
+   ✔ + ≈); a Ravello line labelled not_in_catalogue although catalogue v1 has a Deanta
+   Ravello glazed 686; a Cambridge 726 x 2040 line labelled too_vague, though catalogue
+   v1 lists it; and the Tribeca "primed black" line, where the catalogue says the solid
+   Black Tribeca is prefinished. Then re-publish (free from the cache).
+2. Ablations, each a row in `docs/results.md` (`docs/03_plan.md` phase 4):
+   - A local Ollama model as the judge instead of Haiku, CPU only. Report top-1,
+     coverage, ms/line and $0. Pick a small model that runs on this machine.
+   - The full catalogue range list in the judge prompt, on a sample of 30 dev lines only
+     (cost check first).
+   - Rule-based vs LLM altered flag (72.7% vs 75.0% F1 on 5 lines): report it, don't tune.
+3. Measure the judge's run-to-run variance before reading anything into small gaps:
+   re-run judge_v4 twice with the cache bypassed for that run (about $0.07 each), and
+   report how many lines change.
 
 Done when:
-1. judge_v3 (or later) has run on all 155 dev items with 0 fallbacks, and its spend is in
-   LOG.md (budget for this task: $0.30).
-2. `docs/results.md` has the new b5 row, plus the judge_v2 row kept for comparison.
-3. LOG.md lists what changed in the prompt and the effect on each failure group.
-4. `uv run pytest` passes.
+1. The label questions are settled and the leaderboard is re-published.
+2. The ablation rows are in `docs/results.md`, and LOG.md says which (if any) changes
+   the default pipeline.
+3. Run-to-run variance (lines changed across 3 judge_v4 runs) is recorded in LOG.md.
+4. `uv run pytest` passes. Budget for this task: $0.40.
 
 Gotchas:
-- Spend so far is $0.075 of the $4 cap ($1 per run). The Anthropic Console is ground
+- Spend so far is $0.332 of the $4 cap ($1 per run). The Anthropic Console is ground
   truth: one call that crashed in the first attempt (about $0.0004) is missing from the
   ledger. That bug is fixed.
+- Coverage at 98% hangs on single lines: twice, one wrong high-confidence pick on an
+  ambiguous-supplier line took it from about 20% to 0%. Phase 5 calibration should not
+  trust the judge's "high" alone (e.g. cap confidence when two suppliers sell the range).
+- judge_v2 stays as the frozen `b5_llm_judge_v2` row. Its file and schema must not change,
+  or its cached answers stop matching. Prompt examples must be synthetic, never quoted
+  from dev or test lines.
 - Haiku 5.5 thinks adaptively, and thinking tokens count toward `max_tokens`. Both
   prompts use 2048 now. Don't lower it.
 - Re-runs are free (SQLite cache). Cost and latency in `docs/results.md` are replayed
