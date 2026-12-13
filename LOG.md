@@ -28,3 +28,16 @@ it. Read the dev labelling notes; recurring themes are recorded as open question
 Decided: proceed with 155 / 153 labels; test notes are never read (leakage).
 Next: settle the labelling policy (altered / external / missing size), fix the dev labels,
 publish leaderboard v0.
+
+## 2026-12-13 · Replan: labelling policy v2 (altered flag, external doors out of scope)
+Did: No code. Impact check: the guidelines' "altered means bespoke_size" rule and
+judge_v1's "NONE if altered" rule are superseded. Rework is needed in the `GoldLabel`
+schema, the label app, the guidelines, the judge prompt (v2) and the eval scoring.
+Retrieval already uses the ordered size. No paid LLM calls had been made, so nothing is
+lost.
+Decided: altered doors with an identifiable base door get the base code plus
+`altered=true`; bespoke_size is kept for made-to-measure only. External doors are
+not_a_door. The label app gets a re-check queue so test items can be re-labelled without
+Claude reading them.
+Next: the missing-size rule (user's call), then implement policy v2 and publish
+leaderboard v0.

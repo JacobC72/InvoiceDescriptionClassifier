@@ -28,6 +28,16 @@ file is the short operational view, and the two are kept consistent.
   PLAN, LOG and docs mention range names and counts only.
 - **Gold set size:** proceeding with **155 dev / 153 test** labelled (of 250 / 250), decided
   13 Dec 2026. CIs will be wide, and we report them.
+- **Altered doors get the base code plus `altered = true`** (decided 13 Dec 2026). This
+  covers lines where an identifiable catalogue door was cut down, re-sized or re-lipped.
+  It replaces "altered means NO_MATCH (bespoke_size)" in the guidelines and the
+  judge_v1 prompt. `bespoke_size` stays only for made-to-measure doors with no
+  identifiable base door. Reasons: the base door is what came out of stock, so it's what
+  stock tracking and analytics need; it matches how the dev set was labelled in
+  practice; and "code + altered flag" is a richer output than a blanket NO_MATCH.
+- **External doors are out of scope and labelled `not_a_door`** (decided 13 Dec 2026),
+  never `not_in_catalogue`. Reason: they're a separate product family that the catalogue
+  doesn't aim to cover, so they shouldn't count as catalogue gaps.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -35,6 +45,8 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 1: labelling, stopped at 155 dev / 153 test
 - [ ] Phase 1: blind re-label of 50 items for agreement (≥ 1 week after labelling)
 - [x] Phase 2: metrics, eval runner, baselines B0–B2, v1 classifier audit
+- [ ] Phase 2: labelling policy v2 (altered flag, external doors), applied to the
+      schema, app, guidelines and labels
 - [ ] Phase 2: leaderboard v0 published to `docs/results.md`
 - [x] Phase 3: size and line parser, PII scrubber, exact-code path, hybrid retrieval
 - [x] Phase 3: exit check on the larger dev set. Recall@20 = 96.7% (target ≥ 95%)
@@ -48,12 +60,13 @@ file is the short operational view, and the two are kept consistent.
 
 ## Open questions from the labelling notes (dev only)
 These need a decision (via `/replan` where they change the plan):
-1. **Altered doors.** The guidelines say "altered / cut down" means NO_MATCH (bespoke_size).
-   Several dev labels instead assign the base door, where the door was specified and then
-   cut down. Pick one policy, then make the labels consistent. A possible richer output is
-   "base code + altered flag".
-2. **External doors and "size not in the range".** The guidelines file these as not_a_door
-   and bespoke_size, but many labels use not_in_catalogue.
+1. ~~Altered doors~~: resolved 13 Dec 2026, base code + altered flag (see Decisions).
+2. ~~External doors~~: resolved 13 Dec 2026, not_a_door (see Decisions).
+   **Still open: "size the range doesn't come in".** The guidelines say bespoke_size, but
+   the labels use not_in_catalogue. Some of these sizes exist on supplier sites and are
+   missing from catalogue v1 (a real gap); others look like typos. Proposal: use
+   not_in_catalogue when the supplier sells that size, and too_vague when the size looks
+   like a typo.
 3. **Catalogue gaps.** 43 of 155 dev lines are not_in_catalogue. Recurring groups: external
    doors, JB Kind ranges, FD30 plywood / paint-grade blanks, LPD legacy or missing variants,
    Deanta missing variants, pairs and bi-folds. These feed catalogue v2.
@@ -61,15 +74,31 @@ These need a decision (via `/replan` where they change the plan):
    the system return a category-level answer for these instead of NO_MATCH?
 
 ## Next task
-**Settle the labelling policy, fix the dev labels to match, and publish leaderboard v0.**
-1. Decide open questions 1 and 2 with the user. Update `eval/LABELLING_GUIDELINES.md`.
-2. Re-label the affected **dev** items in the app. The app appends a newer record and the
-   last one wins. Test items are re-labelled by the user without Claude reading them.
-3. Run `uv run python -m resolver.eval.run --system all --publish` and commit
+**Apply labelling policy v2, re-label, and publish leaderboard v0.**
+1. Get the user's call on the open "size the range doesn't come in" question.
+2. Update `eval/LABELLING_GUIDELINES.md` with the altered, external and missing-size rules,
+   with an example for each.
+3. Add `altered: bool = False` to `GoldLabel`. Old records default to False. Add a
+   checkbox to `tools/label_app.py` and test both.
+4. Add a **re-check queue** to the label app. It filters a split to items that may need a
+   new label: the parser's bespoke flag, labels of bespoke_size or not_in_catalogue, and
+   the external-door signal. The user works through it for dev and for test. **Claude
+   never prints or reads test descriptions or notes**: it builds the filter, and the user
+   runs it.
+5. Replace `prompts/judge_v1.md` with `judge_v2`: altered doors pick the base door, and
+   the judge also reports `altered`. Bump `PROMPT_VERSION`. Make the matching changes in
+   `extract` if needed. Update the fake-API tests.
+6. Eval: count altered lines as matches on their base code, and add an altered-flag
+   precision/recall row and an `altered` slice.
+7. Run `uv run python -m resolver.eval.run --system all --publish` and commit
    `docs/results.md`.
 
-Done when: the guidelines state one rule for altered, external and missing-size lines; dev
-labels follow it; `docs/results.md` holds leaderboard v0 for B0–B3 with CIs; tests pass.
+Done when:
+1. The guidelines give one rule each for altered, external and missing-size lines.
+2. The schema, app, judge prompt and eval all support `altered`, with tests.
+3. The user has worked through both re-check queues.
+4. `docs/results.md` holds leaderboard v0 for B0–B3 with CIs.
+5. `uv run pytest` passes.
 
 After that: the first paid run of b4 / b5 on dev (needs `ANTHROPIC_API_KEY`, expected to
 cost under $0.20).
