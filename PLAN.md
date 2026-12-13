@@ -89,19 +89,16 @@ These need a decision (via `/replan` where they change the plan):
 
 ## Next task
 **Phase 4 ablations, after the user settles 4 dev label questions.**
-Current default: b5 with judge_v4, 95.7% top-1 [90.7, 99.0], $0.59 per 1k lines, about
-4 s/line. Coverage at 98% precision is 0%. One wrong high-confidence pick (Montreal
-686, a supplier label in question) decides it; an earlier wording of the same prompt got
-20%. See LOG.md 2026-12-13 "judge prompt iteration".
-1. The user settles the label questions in the label app (dev, item numbers in LOG.md):
-   the two Montreal light grey lines, labelled with different suppliers (rule 5 says
-   ✔ + ≈); a Ravello line labelled not_in_catalogue although catalogue v1 has a Deanta
-   Ravello glazed 686; a Cambridge 726 x 2040 line labelled too_vague, though catalogue
-   v1 lists it; and the Tribeca "primed black" line, where the catalogue says the solid
-   Black Tribeca is prefinished. Then re-publish (free from the cache).
+Current default: b5 with judge_v4: 96.8% top-1, **51.0% coverage at 98% precision**
+(79 lines assigned, 0 wrong), NO_MATCH F1 88.2%, $0.59 per 1k lines, about 4 s/line.
+See the LOG.md entries of 2026-12-13.
+1. Fix the metric quirk: top-3 / top-20 are strict while top-1 is acceptable, so top-3
+   can read below top-1. Make them consistent (report both, or acceptable for all), and
+   say so in `docs/results.md`.
 2. Ablations, each a row in `docs/results.md` (`docs/03_plan.md` phase 4):
-   - A local Ollama model as the judge instead of Haiku, CPU only. Report top-1,
-     coverage, ms/line and $0. Pick a small model that runs on this machine.
+   - A local model as the judge instead of Haiku, CPU only (i5-10210U, 7.6 GB RAM, no
+     GPU). Try a ~3B model at 4-bit, and time 5 lines before committing to all 155
+     (expect tens of seconds per line). Report top-1, coverage, ms/line and $0.
    - The full catalogue range list in the judge prompt, on a sample of 30 dev lines only
      (cost check first).
    - Rule-based vs LLM altered flag (72.7% vs 75.0% F1 on 5 lines): report it, don't tune.
@@ -110,7 +107,7 @@ Current default: b5 with judge_v4, 95.7% top-1 [90.7, 99.0], $0.59 per 1k lines,
    report how many lines change.
 
 Done when:
-1. The label questions are settled and the leaderboard is re-published.
+1. Top-k metrics are consistent, and the leaderboard is re-published.
 2. The ablation rows are in `docs/results.md`, and LOG.md says which (if any) changes
    the default pipeline.
 3. Run-to-run variance (lines changed across 3 judge_v4 runs) is recorded in LOG.md.
@@ -120,8 +117,11 @@ Gotchas:
 - Spend so far is $0.332 of the $4 cap ($1 per run). The Anthropic Console is ground
   truth: one call that crashed in the first attempt (about $0.0004) is missing from the
   ledger. That bug is fixed.
-- Coverage at 98% hangs on single lines: twice, one wrong high-confidence pick on an
-  ambiguous-supplier line took it from about 20% to 0%. Phase 5 calibration should not
+- 0 errors in 79 assigned dev lines means precision is about 96% or better, not "100%".
+  Dev is optimistic: the prompt was tuned on dev, and labels were fixed where the model
+  disagreed.
+- Coverage at 98% hangs on single lines: before the Montreal labels were fixed, one
+  wrong high-confidence pick took it from about 20% to 0%. Phase 5 calibration should not
   trust the judge's "high" alone (e.g. cap confidence when two suppliers sell the range).
 - judge_v2 stays as the frozen `b5_llm_judge_v2` row. Its file and schema must not change,
   or its cached answers stop matching. Prompt examples must be synthetic, never quoted

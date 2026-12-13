@@ -201,8 +201,8 @@ Estimates assume one person working part-time. Each phase ends with something de
       reply crashed the run before its usage was recorded.
 - [x] Iterate prompts on dev failures (13 Dec 2026): judge_v2 → v5 in 4 paid runs ($0.26);
       **judge_v4 chosen**: 95.7% top-1 (v2: 92.5%), and codes picked on NO_MATCH lines fell
-      from 19 to 2. Coverage at 98% precision is 0% or 20% depending on one ambiguous
-      line's confidence (see LOG.md), so it waits for phase 5. Leaderboard v1 has
+      from 19 to 2. After the dev label corrections: 96.8% top-1 and 51% coverage at 98%
+      precision (79 of 155 lines, 0 wrong). Leaderboard v1 has
       $ / 1k lines and latency columns that are cache-independent.
 - [ ] Ablations: Haiku vs a local Ollama model; full catalogue in the prompt on a sample.
 - [ ] Batch API pre-fill for large runs (50% cheaper) if spend ever matters.

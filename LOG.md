@@ -199,3 +199,27 @@ Tests: 195 passed, 3 xfailed; ruff and mypy clean.
 Decided: judge_v4 (synthetic examples) is the default b5 prompt; judge_v2 stays as the
 frozen comparison row. Prompt examples must be synthetic.
 Next: the user settles the 4 label questions (5 items), then the phase 4 ablations.
+
+## 2026-12-13 · Dev label corrections, batch 2
+Did: The user settled the label questions, and Claude appended the labels. Both Montreal
+light grey lines (#131, #256) now accept either supplier (✔ + ≈, unsure). Ravello #85 is
+now the oak prefinished glazed 686, with the light ash grey as ≈ (unsure); it was
+not_in_catalogue. Cambridge #269 is now the white 726 x 2040 x 40 (sure; it was
+too_vague). The user confirmed Tribeca #264: the only Black Tribeca sold is
+prefinished, so the label stands and the judge's NONE is a judge error. #85 and #269
+were probably missed because of the label-app search blind spot (fixed in f6b0f5f).
+Re-scored at $0 (dev n=155, now 95 match / 60 NO_MATCH): b5 (judge_v4) 96.8% top-1;
+**coverage 51.0% at 98% precision** (threshold 0.4, so any judge pick is assigned; 79 of
+155 lines assigned, 0 wrong); NO_MATCH F1 88.2% (recall 100%, precision 78.9%: 16 match
+lines held back for review). b5 with judge_v2: 93.7%, coverage 0%. b4 90.5%,
+b3 no-dense 87.4%.
+Caveats: 0 errors in 79 assigned lines bounds precision at about 96% or better (95%,
+rule of three), not 100%. Dev is optimistic: the prompt was tuned on dev, and labels were
+corrected where the model disagreed, but not where it agreed with a possibly wrong
+label. Top-3 is *strict* (labelled code only) while top-1 is *acceptable* (≈ counts),
+so top-3 can now read below top-1 (95.8 vs 96.8). That's a pre-existing metric quirk.
+Hardware for the local-model ablation: i5-10210U (4 cores, 8 threads), 7.6 GB RAM, no
+GPU, Ollama not installed.
+Decided: none (label fixes only).
+Next: the ablations task in PLAN.md; the user to decide on a test-label audit and on
+"invoice text in committed files" (both would be plan changes).
