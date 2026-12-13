@@ -55,7 +55,14 @@ def attribute_score(p: dict[str, object], q: ParsedLine) -> float:
     if q.fire_rating is None and p["fire_rating"] == 0:
         s += 0.5  # convention: fire doors are called out
     if q.door_type:
-        s += 2 if p["door_type"] == q.door_type else -2
+        # Policy v3: a pair / bi-fold line is that supplier's set product if one exists,
+        # otherwise two single doors (Deanta sells no sets). So a single door isn't ruled
+        # out; only a different set type is. The size gate does most of the separating:
+        # pairs are listed at combined width, leaf-size lines gate onto singles.
+        if p["door_type"] == q.door_type:
+            s += 2
+        elif p["door_type"] != "single":
+            s -= 2
     elif p["door_type"] == "single":
         s += 0.5
     colour = str(p["colour"] or "")

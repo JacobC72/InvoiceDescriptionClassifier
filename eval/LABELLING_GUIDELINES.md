@@ -72,7 +72,8 @@ that stock door: it's what came out of stock.
   doors are out of scope: they're a separate product family, not a catalogue gap.
 
 ### Re-check queue
-Labels written before 13 Dec 2026 that these rules might change are queued in the app's
+Labels written before a rule changed (v2: altered / external / missing size; v3: pairs and
+bi-folds) that the new rule might affect are queued in the app's
 sidebar ("Next dev re-check" / "Next test re-check"). Open each one, fix it if needed, and
 **save again**, even when nothing changed, to clear it. Work through the test queue
 yourself: test items are never shown to Claude.
@@ -96,8 +97,15 @@ yourself: test items are never shown to Claude.
 5. **Supplier.** Lines rarely name the supplier. If a range exists at more than one supplier
    (e.g. Coventry at LPD and Deanta) and nothing (name, price, finish wording) separates them,
    use ✔ + ≈ and *unsure*.
-6. **Pairs / bi-folds.** "pair", "french doors", "bifold" need the matching door type. A
-   single door is not a match for a pair.
+6. **Pairs / bi-folds** (policy v3, 13 Dec 2026). "pair", "french doors", "bifold":
+   - If the supplier sells a **pair or bi-fold product** of that range at that size, tick it.
+     LPD and XL Joinery do (`BFOMEX30` Oak Mexicano Bi-Fold, `GOPPAL54` Palermo Oak Pair).
+     Pairs are listed at their **combined** width ("pair 1981 x 1168").
+   - Otherwise the line is **two single doors**: tick the single door at the leaf size
+     given ("ravello pair 610 x 1981" → the single Ravello 610). Deanta sells no pairs or
+     bi-folds, so Deanta ranges always go this way.
+   - The size usually decides: a leaf size (610, 686, 762) means singles, and an opening
+     width (1168, 1220, 1524) means a pair product.
 7. **Price as evidence.** Unit price = line amount / quantity. Only XL Joinery has catalogue
    prices; treat price as a hint, not proof (trade discounts, fitting included).
 8. **Don't anchor on candidate order.** The first candidates come from the v1 matcher, which

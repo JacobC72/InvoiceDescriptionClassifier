@@ -76,3 +76,22 @@ def test_dense_component_runs_with_any_embedder() -> None:
     m = HybridMatcher(load_catalogue(), HashEmbedder())
     assert m.name == "b3_hybrid"
     assert len(m.rank("vancouver oak 4 light 762 x 1981", k=5)) == 5
+
+
+def test_pair_at_leaf_size_ranks_the_single_door(
+    matcher: HybridMatcher, catalogue: pd.DataFrame
+) -> None:
+    # Policy v3: Deanta sells no pairs, so a Deanta "pair" at leaf size is two single doors.
+    top = matcher.rank("deanta ely prefinished oak pair 686 x 1981", k=5)[0]
+    assert catalogue.loc[top.code, "door_type"] == "single"
+    assert catalogue.loc[top.code, "range_name"] == "Ely"
+
+
+def test_pair_at_combined_width_ranks_the_pair_product(matcher: HybridMatcher) -> None:
+    top = matcher.rank("oak coventry prefinished glazed 3l pair 1981 x 915", k=5)[0]
+    assert top.code == "PFOPRSCOVGL36"
+
+
+def test_bifold_line_prefers_the_bifold_product(matcher: HybridMatcher) -> None:
+    top = matcher.rank("oak mexicano bifold 762 x 1981", k=5)[0]
+    assert top.code == "BFOMEX30"

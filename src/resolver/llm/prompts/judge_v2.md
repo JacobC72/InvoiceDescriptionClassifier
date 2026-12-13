@@ -9,7 +9,10 @@ Rules:
   conventions for unstated attributes: not fire rated, not glazed, single door, the plain
   (uncoloured) variant. Thickness follows from size and fire rating.
 - A stated attribute that contradicts a candidate rules it out (stated FD30 vs a non-fire
-  door, "glazed" vs a solid door, "pair" vs a single door, a different range name).
+  door, "glazed" vs a solid door, a different range name).
+- "pair" / "bifold" / "french doors": choose a pair or bi-fold candidate of that range if
+  one fits (pairs are listed at their combined width). If the supplier has no such
+  product, the line is two single doors: choose the single door at the leaf size given.
 - A stock door that was then cut down, sized down, altered or relipped is still that
   stock door: choose the candidate matching the size **before** the alteration ("762 x
   1981 cut down to 710 x 1790" -> the 762 x 1981 door).

@@ -7,6 +7,7 @@ from resolver.gold.recheck import recheck_reasons
 from resolver.gold.sample import allocate, bucket, item_id
 from resolver.gold.schema import (
     POLICY_V2_DATE,
+    POLICY_V3_DATE,
     GoldItem,
     GoldLabel,
     NoMatchReason,
@@ -107,3 +108,10 @@ def test_recheck_queue(text: str, label_kw: dict[str, object], queued: bool) -> 
 def test_recheck_queue_clears_once_relabelled_under_v2() -> None:
     item = _item("ely oak 686 x 1981 cut down to 686 x 1850")
     assert not recheck_reasons(item, _label(POLICY_V2_DATE, codes=["X"]))
+
+
+def test_recheck_queue_v3_pairs() -> None:
+    item = _item("oak pair 686 x 1981")
+    after_v2 = datetime(2026, 12, 13, 17, 0, tzinfo=UTC)  # re-labelled under v2 only
+    assert recheck_reasons(item, _label(after_v2, codes=["X"]))
+    assert not recheck_reasons(item, _label(POLICY_V3_DATE, codes=["X"]))

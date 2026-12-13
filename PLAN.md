@@ -90,10 +90,8 @@ These need a decision (via `/replan` where they change the plan):
 3. ~~`GoldLabel.altered` and the app checkbox~~ (done).
 4. ~~Re-check queue in the label app~~ (done: sidebar buttons, `resolver.gold.recheck`).
    ~~The user works through the v2 queues~~ (done 13 Dec 2026, both empty).
-   **Policy v3 (pairs and bi-folds):** update the guidelines (rule 6). Retrieval stops
-   penalising single doors on pair/bifold lines. The judge prompt allows a single door for
-   a supplier with no pair product. The re-check queue adds pair/bifold lines labelled
-   before v3. Then the user works through that queue for dev and test. **Claude never
+   ~~Policy v3 code: guidelines rule 6, retrieval scoring, judge prompt, queue~~ (done).
+   **Waiting on the user:** work through the v3 queue (dev 7, test 6) in the app. **Claude never
    prints or reads test descriptions or notes.** To check progress, count the remaining
    queue items only.
 5. ~~`judge_v2` and `extract_v2`~~ (done). The altered flag comes from extraction (the

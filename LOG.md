@@ -70,3 +70,14 @@ lines, which goes against Deanta labels. A pair/bifold re-check queue is needed.
 Decided: use the supplier's pair or bi-fold code when one exists for that range and size;
 otherwise use the single door code (two doors on a line is quantity).
 Next: implement v3, then the user works through the v3 queue, then leaderboard v0.
+
+## 2026-12-13 · Labelling policy v3: implementation
+Did: Rewrote guidelines rule 6 for pairs and bi-folds. Retrieval now penalises only a
+*different* set type on pair/bifold lines, not single doors. Updated judge_v2 in place
+(it has never been sent, so there's no cache to invalidate). The re-check queue has
+per-policy dates (`POLICY_V3_DATE`) and a pair/bifold reason. Added tests: Deanta pair
+at leaf size → single, LPD pair at combined width → pair code, bifold → bifold code,
+plus the queue. Verified: 182 passed, 3 xfailed; ruff and mypy clean. b3 no-dense dev is
+82.8 / 87.1 / 96.8, which includes the user's v2 re-labels.
+Decided: —
+Next: the user works through the v3 queue (dev 7, test 6), then leaderboard v0.

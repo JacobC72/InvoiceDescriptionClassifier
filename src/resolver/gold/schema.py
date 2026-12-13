@@ -44,6 +44,8 @@ class GoldItem(BaseModel):
 # Labelling policy v2 took effect here: labels written earlier may predate the altered flag
 # and the external / missing-size rules, so they're candidates for the re-check queue.
 POLICY_V2_DATE = datetime(2026, 12, 13, tzinfo=UTC)
+# Policy v3 (pairs / bi-folds: set code if the supplier sells one, else the single door).
+POLICY_V3_DATE = datetime(2026, 12, 13, 17, 41, tzinfo=UTC)
 
 
 class NoMatchReason(StrEnum):

@@ -81,10 +81,10 @@ with st.sidebar:
             st.session_state.idx = nxt[0]
             st.rerun()
 
-    # Policy v2 re-check queue: labels written before 13 Dec 2026 that the new rules
-    # (altered flag, external = not_a_door, missing sizes) might change.
+    # Re-check queue: labels written before a policy change that the new rules might
+    # affect (v2: altered / external / missing size; v3: pairs and bi-folds).
     st.divider()
-    st.markdown("**Policy v2 re-check**")
+    st.markdown("**Policy re-check**")
     for split in ("dev", "test"):
         queue = [
             i
@@ -112,7 +112,7 @@ st.caption(
     + (" · **already labelled**" if existing else "")
 )
 if existing and (why := recheck_reasons(item, existing)):
-    st.warning("Policy v2 re-check: " + " · ".join(why) + ". Save again to clear it.")
+    st.warning("Policy re-check: " + " · ".join(why) + ". Save again to clear it.")
 
 selected: list[str] = []
 alternatives: list[str] = []
