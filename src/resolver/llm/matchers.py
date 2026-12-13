@@ -34,6 +34,7 @@ class LLMExtractMatcher:
         self.vocabulary = tuple(sorted(catalogue["range_name"].dropna().unique()))
         self.fallbacks = 0
         self.last_error: str | None = None
+        self._altered: dict[str, bool] = {}
 
     def rank(self, text: str, k: int = 20) -> list[Ranked]:
         parsed = parse_line(text)
@@ -42,7 +43,14 @@ class LLMExtractMatcher:
         except LLM_FAILURES as e:
             self.fallbacks += 1
             self.last_error = f"{type(e).__name__}: {e}"
+        self._altered[text] = parsed.sizes.altered
         return self.hybrid.rank_parsed(parsed, k)
+
+    def predict_altered(self, text: str) -> bool:
+        """Altered flag from the merged (rules + LLM) parse of the last rank() of this text."""
+        if text not in self._altered:
+            self.rank(text, k=1)
+        return self._altered[text]
 
 
 class LLMJudgeMatcher:
@@ -57,6 +65,9 @@ class LLMJudgeMatcher:
         self.top_n = top_n
         self.fallbacks = 0
         self.last_error: str | None = None
+
+    def predict_altered(self, text: str) -> bool:
+        return self.base.predict_altered(text)
 
     def rank(self, text: str, k: int = 20) -> list[Ranked]:
         ranked = self.base.rank(text, k)

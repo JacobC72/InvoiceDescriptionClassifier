@@ -26,9 +26,12 @@ THICKNESS_MM = (25, 60)
 
 BESPOKE_PATTERNS = re.compile(
     r"\b(cut(?:ting)? down|cut to|down to|altered?|alteration|reduced? to|"
-    r"trimm?(?:ed|ing)? to|sized down|made to measure|made to|to size|bespoke|"
+    r"trimm?(?:ed|ing)? to|sized down|made to measure|made to (?=\d)|to size|bespoke|"
     r"re-?lip(?:ped)?|special size)\b"
 )
+# Made to measure: no stock door was cut, so there's no base code (NO_MATCH bespoke_size).
+# "made to" only counts when a size follows ("made to 720 x 1440"), not "made to fit".
+MADE_TO_MEASURE_PATTERNS = re.compile(r"\b(made to measure|bespoke|special size|made to (?=\d))")
 # "640 x 1835 made out of 686 x 1981": the size AFTER these phrases is the one ordered.
 SOURCE_SIZE_PATTERNS = re.compile(r"\b(made (?:out )?of|cut from|from an?|from)\b")
 
@@ -50,9 +53,19 @@ class ParsedSizes:
     size: Size | None  # the size as ordered (before any alteration)
     altered_size: Size | None  # the size it was cut/altered to, if stated
     all_sizes: list[Size]  # every complete size on the line (multi-door lines)
-    bespoke: bool
+    bespoke: bool  # altered OR made to measure
     # Only a width was given ("ely 26" = 2'6", "ihh 726 fire door"); height unknown.
     width_only_mm: int | None = None
+    made_to_measure: bool = False
+
+    @property
+    def altered(self) -> bool:
+        """A stock door, identified by its ordered size, that was then cut down / re-sized.
+
+        Labelling policy v2: such lines get the base door's code plus altered=True.
+        Made-to-measure doors have no base door, so they stay NO_MATCH.
+        """
+        return self.bespoke and not self.made_to_measure and self.size is not None
 
 
 # Trade shorthand: a width in feet-and-inches written without the mark ("ely 26" = 2'6").
@@ -151,6 +164,9 @@ _SIZE_EXPR = re.compile(rf"(?<![a-z\d])(?:{_DIM}\s*(?:x|by|\*|\u00d7)\s*){{1,2}}
 def parse_sizes(text: str) -> ParsedSizes:
     text = text.lower()
     bespoke_match = BESPOKE_PATTERNS.search(text)
+    source_match = SOURCE_SIZE_PATTERNS.search(text)
+    # "made to 640 x 1835 out of 686 x 1981" names a source door, so it's an alteration.
+    made_to_measure = bool(MADE_TO_MEASURE_PATTERNS.search(text)) and not source_match
     sizes: list[tuple[int, Size]] = []
     for m in _SIZE_EXPR.finditer(text):
         size = _size_from_numbers(_numbers_in(m.group(0)))
@@ -169,12 +185,16 @@ def parse_sizes(text: str) -> ParsedSizes:
             sizes.append((0, loose))
     if not sizes:
         return ParsedSizes(
-            None, None, [], bespoke=bool(bespoke_match), width_only_mm=_width_only(text)
+            None,
+            None,
+            [],
+            bespoke=bool(bespoke_match),
+            width_only_mm=_width_only(text),
+            made_to_measure=made_to_measure,
         )
 
     ordered = sizes[0][1]
     altered = None
-    source_match = SOURCE_SIZE_PATTERNS.search(text)
     # A size on each side of "made out of / from" is itself evidence of an alteration.
     if source_match and len(sizes) >= 2:
         after_source = [s for pos, s in sizes if pos > source_match.start()]
@@ -210,6 +230,7 @@ def parse_sizes(text: str) -> ParsedSizes:
         altered_size=altered,
         all_sizes=[s for _, s in sizes],
         bespoke=bool(bespoke_match),
+        made_to_measure=made_to_measure,
     )
 
 

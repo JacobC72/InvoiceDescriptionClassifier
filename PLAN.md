@@ -38,6 +38,10 @@ file is the short operational view, and the two are kept consistent.
 - **External doors are out of scope and labelled `not_a_door`** (decided 13 Dec 2026),
   never `not_in_catalogue`. Reason: they're a separate product family that the catalogue
   doesn't aim to cover, so they shouldn't count as catalogue gaps.
+- **A size the range isn't listed in is split by cause** (decided 13 Dec 2026). If the
+  supplier sells that size, the label is `not_in_catalogue`, because it's a real gap. If
+  the size looks like a typo or exists nowhere, the label is `too_vague`. Reason: this
+  keeps the catalogue-gap count honest for catalogue v2.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -62,11 +66,7 @@ file is the short operational view, and the two are kept consistent.
 These need a decision (via `/replan` where they change the plan):
 1. ~~Altered doors~~: resolved 13 Dec 2026, base code + altered flag (see Decisions).
 2. ~~External doors~~: resolved 13 Dec 2026, not_a_door (see Decisions).
-   **Still open: "size the range doesn't come in".** The guidelines say bespoke_size, but
-   the labels use not_in_catalogue. Some of these sizes exist on supplier sites and are
-   missing from catalogue v1 (a real gap); others look like typos. Proposal: use
-   not_in_catalogue when the supplier sells that size, and too_vague when the size looks
-   like a typo.
+   ~~Size the range doesn't come in~~: resolved 13 Dec 2026, split by cause (see Decisions).
 3. **Catalogue gaps.** 43 of 155 dev lines are not_in_catalogue. Recurring groups: external
    doors, JB Kind ranges, FD30 plywood / paint-grade blanks, LPD legacy or missing variants,
    Deanta missing variants, pairs and bi-folds. These feed catalogue v2.
@@ -75,22 +75,18 @@ These need a decision (via `/replan` where they change the plan):
 
 ## Next task
 **Apply labelling policy v2, re-label, and publish leaderboard v0.**
-1. Get the user's call on the open "size the range doesn't come in" question.
-2. Update `eval/LABELLING_GUIDELINES.md` with the altered, external and missing-size rules,
-   with an example for each.
-3. Add `altered: bool = False` to `GoldLabel`. Old records default to False. Add a
-   checkbox to `tools/label_app.py` and test both.
-4. Add a **re-check queue** to the label app. It filters a split to items that may need a
-   new label: the parser's bespoke flag, labels of bespoke_size or not_in_catalogue, and
-   the external-door signal. The user works through it for dev and for test. **Claude
-   never prints or reads test descriptions or notes**: it builds the filter, and the user
-   runs it.
-5. Replace `prompts/judge_v1.md` with `judge_v2`: altered doors pick the base door, and
-   the judge also reports `altered`. Bump `PROMPT_VERSION`. Make the matching changes in
-   `extract` if needed. Update the fake-API tests.
-6. Eval: count altered lines as matches on their base code, and add an altered-flag
-   precision/recall row and an `altered` slice.
-7. Run `uv run python -m resolver.eval.run --system all --publish` and commit
+1. ~~Get the user's call on the missing-size rule~~ (done: split by cause).
+2. ~~Update the guidelines~~ (done 13 Dec 2026).
+3. ~~`GoldLabel.altered` and the app checkbox~~ (done).
+4. ~~Re-check queue in the label app~~ (done: sidebar buttons, `resolver.gold.recheck`).
+   **Waiting on the user:** work through the dev queue (51 items) and the test queue
+   (59 items) in the app, saving each one again. **Claude never prints or reads test
+   descriptions or notes.** To check progress, count the remaining queue items only.
+5. ~~`judge_v2` and `extract_v2`~~ (done). The altered flag comes from extraction (the
+   `made_to_measure` field), not the judge.
+6. ~~Eval: altered precision/recall/F1, a `match_altered` slice, and an Altered F1
+   column~~ (done).
+7. Once both queues are empty, run `uv run python -m resolver.eval.run --system all --publish` and commit
    `docs/results.md`.
 
 Done when:

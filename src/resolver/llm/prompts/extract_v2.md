@@ -13,6 +13,9 @@ Field guidance:
   or letterboxes.
 - bespoke: true if the door was cut down, altered, made to measure or relipped, or has a
   non-standard size.
+- made_to_measure: true only if the door was made to a size from scratch, with no stock
+  door named as its source ("bespoke door made to 720 x 1440"). A stock door that was
+  then cut down, sized down or relipped is bespoke true but made_to_measure false.
 - multi_product: true if the line covers more than one distinct door product (e.g. two
   ranges, or several different sizes).
 - supplier: only if named ("lpd", "deanta", "xl"). Otherwise null.
@@ -45,9 +48,13 @@ Line: "fd30 mexicano white primed 33 x 78"
 -> is_door true, range_name "Mexicano", finish primed, colour "white", fire_rating 30,
    width_mm 838, height_mm 1981.
 
-Line: "[invoice line removed] cut down to 686 x 1850"
--> is_door true, bespoke true, range_name "Ely", finish unfinished, material "oak",
-   width_mm 686, height_mm 1981.
+Line: "ely unfinished oak 686 x 1981 cut down to 686 x 1850"
+-> is_door true, bespoke true, made_to_measure false, range_name "Ely", finish
+   unfinished, material "oak", width_mm 686, height_mm 1981.
+
+Line: "made to measure oak door 700 x 1500"
+-> is_door true, bespoke true, made_to_measure true, material "oak", width_mm 700,
+   height_mm 1500.
 
 Line: "delivery and fitting"
 -> is_door false, everything else null/false.

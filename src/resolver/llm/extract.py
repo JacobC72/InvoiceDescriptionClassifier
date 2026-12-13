@@ -18,13 +18,14 @@ from resolver.normalise.dimensions import ParsedSizes, Size
 from resolver.normalise.parse import ParsedLine
 from resolver.normalise.pii import scrub
 
-PROMPT_VERSION = "extract_v1"
+PROMPT_VERSION = "extract_v2"  # v2: made_to_measure separates altered from bespoke
 
 
 class DoorExtraction(BaseModel):
     is_door: bool
     external: bool
     bespoke: bool
+    made_to_measure: bool
     multi_product: bool
     supplier: Literal["LPD", "Deanta", "XL Joinery"] | None
     range_name: str | None
@@ -73,9 +74,15 @@ def merge(parsed: ParsedLine, x: DoorExtraction) -> ParsedLine:
             all_sizes=[llm_size],
             bespoke=sizes.bespoke or x.bespoke,
             width_only_mm=sizes.width_only_mm,
+            made_to_measure=sizes.made_to_measure or x.made_to_measure,
         )
-    elif x.bespoke and not sizes.bespoke:
-        sizes = replace(sizes, bespoke=True)
+    else:
+        # Bespoke / made-to-measure are judgements the LLM reads better than regex: OR them.
+        sizes = replace(
+            sizes,
+            bespoke=sizes.bespoke or x.bespoke,
+            made_to_measure=sizes.made_to_measure or x.made_to_measure,
+        )
     return replace(
         parsed,
         sizes=sizes,

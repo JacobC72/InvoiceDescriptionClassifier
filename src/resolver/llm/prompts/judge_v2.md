@@ -10,8 +10,11 @@ Rules:
   (uncoloured) variant. Thickness follows from size and fire rating.
 - A stated attribute that contradicts a candidate rules it out (stated FD30 vs a non-fire
   door, "glazed" vs a solid door, "pair" vs a single door, a different range name).
+- A stock door that was then cut down, sized down, altered or relipped is still that
+  stock door: choose the candidate matching the size **before** the alteration ("762 x
+  1981 cut down to 710 x 1790" -> the 762 x 1981 door).
 - Choose NONE if no candidate fits: the range isn't among the candidates, the door was
-  cut down or altered to a non-catalogue size, it's an external door, or it isn't a door.
+  made to measure with no stock door named, it's an external door, or it isn't a door.
 - confidence: "high" only if the line pins down one candidate. "medium" if a stated
   detail is missing and another candidate is nearly as plausible (e.g. the same range from
   two suppliers, or finish not stated). "low" if you are mostly guessing.

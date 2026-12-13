@@ -15,6 +15,7 @@ import streamlit as st
 from rapidfuzz import fuzz, process
 
 from resolver.catalogue.build import MANIFEST_PATH, load_catalogue
+from resolver.gold.recheck import recheck_reasons
 from resolver.gold.schema import (
     ITEMS_PATH,
     LABELS_PATH,
@@ -79,6 +80,21 @@ with st.sidebar:
         if nxt:
             st.session_state.idx = nxt[0]
             st.rerun()
+
+    # Policy v2 re-check queue: labels written before 13 Dec 2026 that the new rules
+    # (altered flag, external = not_a_door, missing sizes) might change.
+    st.divider()
+    st.markdown("**Policy v2 re-check**")
+    for split in ("dev", "test"):
+        queue = [
+            i
+            for i, it in enumerate(all_items)
+            if it.split == split and it.id in labels and recheck_reasons(it, labels[it.id])
+        ]
+        if st.button(f"Next {split} re-check ({len(queue)} left)", disabled=not queue):
+            later = [i for i in queue if i > st.session_state.idx]
+            st.session_state.idx = (later or queue)[0]
+            st.rerun()
     st.caption("Guidelines: eval/LABELLING_GUIDELINES.md")
 
 item = all_items[st.session_state.idx]
@@ -95,6 +111,8 @@ st.caption(
     f" · appears {item.occurrences}x · v1 bucket: {item.v1_bucket}"
     + (" · **already labelled**" if existing else "")
 )
+if existing and (why := recheck_reasons(item, existing)):
+    st.warning("Policy v2 re-check: " + " · ".join(why) + ". Save again to clear it.")
 
 selected: list[str] = []
 alternatives: list[str] = []
@@ -171,6 +189,11 @@ confidence = d2.radio(
     key=f"c-{item.id}",
     index=1 if existing and existing.confidence == Confidence.UNSURE else 0,
 )
+altered = st.checkbox(
+    "Altered: the ticked stock door was cut down / re-sized / re-lipped",
+    value=bool(existing and existing.altered),
+    key=f"a-{item.id}",
+)
 notes = st.text_input("Notes", value=existing.notes if existing else "", key=f"n-{item.id}")
 
 st.write(f"Selected: {selected or 'NO_MATCH'} · alternatives: {alternatives or '—'}")
@@ -180,6 +203,8 @@ if b1.button("Save & next", type="primary"):
         st.error("Tick a product, or choose a NO_MATCH reason.")
     elif selected and reason != "—":
         st.error("A NO_MATCH reason only applies when no product is ticked.")
+    elif altered and not selected:
+        st.error("Altered needs the base door ticked. Made to measure is NO_MATCH bespoke_size.")
     else:
         append_jsonl(
             LABELS_PATH,
@@ -188,6 +213,7 @@ if b1.button("Save & next", type="primary"):
                 codes=selected,
                 alternatives=[a for a in alternatives if a not in selected],
                 no_match_reason=None if selected else NoMatchReason(reason),
+                altered=altered,
                 confidence=Confidence(confidence),
                 notes=notes,
                 catalogue_sha256=catalogue_sha(),

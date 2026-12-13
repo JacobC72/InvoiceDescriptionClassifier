@@ -24,6 +24,7 @@ class Case:
     item: GoldItem
     label: GoldLabel
     ranked: list[Ranked]
+    pred_altered: bool | None = None  # the system's altered flag (None = not predicted)
 
     @property
     def is_match(self) -> bool:
@@ -144,6 +145,24 @@ def no_match_scores(cases: Sequence[Case], threshold: float) -> NoMatchScores:
     return NoMatchScores(precision, recall, f1, support=sum(actual))
 
 
+def altered_scores(cases: Sequence[Case]) -> NoMatchScores | None:
+    """Precision / recall of the altered flag (policy v2) on lines that have a code.
+
+    Only match lines count: on a NO_MATCH line there's no base door to flag.
+    None when the system doesn't predict the flag.
+    """
+    scored = [c for c in cases if c.is_match and c.pred_altered is not None]
+    if not scored:
+        return None
+    tp = sum(bool(c.pred_altered) and c.label.altered for c in scored)
+    fp = sum(bool(c.pred_altered) and not c.label.altered for c in scored)
+    fn = sum(not c.pred_altered and c.label.altered for c in scored)
+    precision = tp / (tp + fp) if tp + fp else float("nan")
+    recall = tp / (tp + fn) if tp + fn else float("nan")
+    f1 = 2 * tp / (2 * tp + fp + fn) if tp else 0.0
+    return NoMatchScores(precision, recall, f1, support=sum(c.label.altered for c in scored))
+
+
 # ---------- uncertainty ----------
 
 
@@ -188,6 +207,14 @@ def summarise(cases: Sequence[Case], threshold: float | None, ci: bool = True) -
         "mrr": mrr(cases),
         "top1_weighted_by_occurrences": _weighted_top1(match),
     }
+    alt = altered_scores(cases)
+    if alt is not None:
+        summary |= {
+            "n_altered": alt.support,
+            "altered_precision": alt.precision,
+            "altered_recall": alt.recall,
+            "altered_f1": alt.f1,
+        }
     if ci:
         summary["top1_acceptable_ci95"] = bootstrap_ci(
             cases, lambda cs: topk_recall(cs, 1, strict=False)

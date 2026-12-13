@@ -14,7 +14,7 @@ from pydantic import BaseModel, create_model
 from resolver.llm.client import LLMClient
 from resolver.normalise.pii import scrub
 
-PROMPT_VERSION = "judge_v1"
+PROMPT_VERSION = "judge_v2"  # v2: altered stock doors -> base door, not NONE
 NONE = "NONE"
 
 

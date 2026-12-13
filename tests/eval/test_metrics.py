@@ -7,6 +7,7 @@ import pytest
 
 from resolver.eval.metrics import (
     Case,
+    altered_scores,
     bootstrap_ci,
     mrr,
     no_match_scores,
@@ -120,3 +121,25 @@ def test_bootstrap_ci_brackets_the_estimate() -> None:
 )
 def test_failure_outcomes(c: Case, expected: str) -> None:
     assert outcome(c, 0.75) == expected
+
+
+def test_altered_flag_scored_on_match_lines_only() -> None:
+    def with_flag(gold: list[str], label_altered: bool, pred: bool) -> Case:
+        c = case(gold, [("A", 0.9)])
+        label = c.label.model_copy(update={"altered": label_altered})
+        return Case(c.item, label, c.ranked, pred_altered=pred)
+
+    cases = [
+        with_flag(["A"], True, True),  # tp
+        with_flag(["A"], False, True),  # fp
+        with_flag(["A"], True, False),  # fn
+        with_flag(["A"], False, False),  # tn
+        with_flag([], False, True),  # NO_MATCH line: ignored
+    ]
+    scores = altered_scores(cases)
+    assert scores is not None
+    assert (scores.precision, scores.recall, scores.support) == (0.5, 0.5, 2)
+
+
+def test_altered_scores_none_when_not_predicted() -> None:
+    assert altered_scores([case(["A"], [("A", 0.9)])]) is None

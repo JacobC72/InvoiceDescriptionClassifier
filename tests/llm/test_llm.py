@@ -14,7 +14,9 @@ from resolver.llm.budget import BudgetExceededError, Usage, cost_usd
 from resolver.llm.client import LLMClient, LLMError
 from resolver.llm.config import LLMSettings
 from resolver.llm.extract import DoorExtraction, merge
+from resolver.llm.extract import system_prompt as extract_prompt
 from resolver.llm.judge import decision_schema
+from resolver.llm.judge import system_prompt as judge_prompt
 from resolver.llm.matchers import LLMJudgeMatcher
 from resolver.normalise.dimensions import Size
 from resolver.normalise.parse import parse_line
@@ -140,6 +142,7 @@ def extraction(**overrides: Any) -> DoorExtraction:
         "is_door": True,
         "external": False,
         "bespoke": False,
+        "made_to_measure": False,
         "multi_product": False,
         "range_in_vocabulary": True,
     }
@@ -167,6 +170,24 @@ def test_merge_never_overrides_a_stated_attribute() -> None:
     parsed = parse_line("ely unfinished fd30 686 x 1981", vocabulary=["unfinished"])
     merged = merge(parsed, extraction(finish="prefinished", fire_rating=60))
     assert (merged.finish, merged.fire_rating) == ("unfinished", 30)
+
+
+def test_merge_llm_can_mark_a_line_altered() -> None:
+    parsed = parse_line("ely oak door prefinished 610 x 1981 shortened 100mm", vocabulary=["ely"])
+    assert not parsed.sizes.altered  # regex misses "shortened"
+    merged = merge(parsed, extraction(bespoke=True))
+    assert merged.sizes.altered and merged.sizes.size == Size(1981, 610)
+
+
+def test_merge_llm_made_to_measure_is_not_altered() -> None:
+    parsed = parse_line("oak door 700 x 1500 to order", vocabulary=["oak"])
+    merged = merge(parsed, extraction(bespoke=True, made_to_measure=True))
+    assert merged.sizes.bespoke and not merged.sizes.altered
+
+
+def test_prompts_follow_policy_v2() -> None:
+    assert "before** the alteration" in judge_prompt()
+    assert "made_to_measure" in extract_prompt(("Ely",))
 
 
 def test_judge_schema_only_allows_candidates_or_none() -> None:
@@ -221,6 +242,15 @@ def test_matcher_falls_back_when_llm_unavailable(tmp_path: Path, catalogue: pd.D
     assert ranked[0].code == "TEXMEX5P30"  # rules-only result still returned
     assert matcher.fallbacks == 1 and matcher.base.fallbacks == 1
     assert matcher.last_error and "BudgetExceededError" in matcher.last_error
+
+
+def test_judge_matcher_predicts_altered_from_merged_parse(
+    tmp_path: Path, catalogue: pd.DataFrame
+) -> None:
+    llm, _ = fake_door_llm(tmp_path, None)
+    matcher = LLMJudgeMatcher(catalogue, llm)
+    assert matcher.predict_altered("ely oak door prefinished 610 x 1981 cut down to 560 x 1981")
+    assert not matcher.predict_altered("ely oak door prefinished 610 x 1981")
 
 
 def test_paid_systems_are_never_in_the_default_run() -> None:

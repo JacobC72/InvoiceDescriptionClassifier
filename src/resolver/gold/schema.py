@@ -5,7 +5,7 @@ Both live in eval/gold/ as JSON Lines and are gitignored (they contain invoice t
 
 import json
 from collections.abc import Iterable, Iterator
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
 
@@ -41,11 +41,19 @@ class GoldItem(BaseModel):
     candidates: list[Candidate] = []
 
 
+# Labelling policy v2 took effect here: labels written earlier may predate the altered flag
+# and the external / missing-size rules, so they're candidates for the re-check queue.
+POLICY_V2_DATE = datetime(2026, 12, 13, tzinfo=UTC)
+
+
 class NoMatchReason(StrEnum):
-    BESPOKE_SIZE = "bespoke_size"  # altered / cut down / non-catalogue size
-    NOT_IN_CATALOGUE = "not_in_catalogue"  # real product, supplier/range not scraped
-    TOO_VAGUE = "too_vague"  # can't tell which product even as a human
-    NOT_A_DOOR = "not_a_door"  # frame, lining, service, external door ...
+    # Made to measure with no identifiable stock door. (An identified door that was cut
+    # down is NOT this: it gets the base code + altered=True.)
+    BESPOKE_SIZE = "bespoke_size"
+    # Real product the supplier sells (incl. a size the range comes in) but catalogue v1 lacks.
+    NOT_IN_CATALOGUE = "not_in_catalogue"
+    TOO_VAGUE = "too_vague"  # can't tell which product even as a human; typo'd sizes
+    NOT_A_DOOR = "not_a_door"  # frame, lining, service, and external doors (out of scope)
 
 
 class Confidence(StrEnum):
@@ -60,6 +68,8 @@ class GoldLabel(BaseModel):
     # The ideal system sends such lines to REVIEW rather than auto-assigning.
     alternatives: list[str] = []
     no_match_reason: NoMatchReason | None = None
+    # The stock door in `codes` was cut down / re-sized / re-lipped (policy v2).
+    altered: bool = False
     confidence: Confidence = Confidence.SURE
     notes: str = ""
     catalogue_sha256: str

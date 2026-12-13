@@ -45,6 +45,8 @@ from resolver.gold.schema import (
     read_jsonl,
 )
 from resolver.llm.matchers import LLMExtractMatcher, LLMJudgeMatcher
+from resolver.normalise.dimensions import parse_sizes
+from resolver.normalise.parse import normalise_text
 from resolver.retrieve.embeddings import FastEmbedder
 from resolver.retrieve.hybrid import HybridMatcher
 
@@ -64,6 +66,11 @@ LLM_SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {
     "b4_llm_extract": LLMExtractMatcher,
     "b5_llm_judge": LLMJudgeMatcher,
 }
+
+
+def rules_altered(text: str) -> bool:
+    """Rule-based altered flag: a stock door's size, then cut-down / altered wording."""
+    return parse_sizes(normalise_text(text)).altered
 
 
 def load_gold(
@@ -133,14 +140,17 @@ def evaluate(
     include_test: bool,
 ) -> tuple[dict[str, object], list[Case], float]:
     start = time.perf_counter()
-    cache: dict[str, list[Ranked]] = {}
+    predict_altered: Callable[[str], bool] = getattr(matcher, "predict_altered", rules_altered)
+    cache: dict[str, tuple[list[Ranked], bool]] = {}
     cases = []
     for item, label in gold:
         if not include_test and item.split == Split.TEST:
             continue
         if item.description not in cache:
-            cache[item.description] = matcher.rank(item.description, k=20)
-        cases.append(Case(item, label, cache[item.description]))
+            ranked = matcher.rank(item.description, k=20)
+            cache[item.description] = (ranked, predict_altered(item.description))
+        ranked, altered = cache[item.description]
+        cases.append(Case(item, label, ranked, pred_altered=altered))
     elapsed = time.perf_counter() - start
 
     dev = [c for c in cases if c.item.split == Split.DEV]
@@ -160,7 +170,13 @@ def evaluate(
             "confidence": slice_table(dev, lambda c: c.label.confidence, effective),
             "v1_category": slice_table(dev, lambda c: c.item.v1_category, effective),
             "gold_outcome": slice_table(
-                dev, lambda c: "match" if c.is_match else str(c.label.no_match_reason), effective
+                dev,
+                lambda c: (
+                    ("match_altered" if c.label.altered else "match")
+                    if c.is_match
+                    else str(c.label.no_match_reason)
+                ),
+                effective,
             ),
         },
     }
@@ -239,8 +255,8 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
         "Acceptable = labelled product or a labeller's ≈ alternative.",
         "",
         "| System | Top-1 (acceptable) | 95% CI | Top-3 | Top-20 | Coverage @98% | "
-        "Precision | NO_MATCH F1 | ms/line |",
-        "|---|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "Precision | NO_MATCH F1 | Altered F1 | ms/line |",
+        "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
     ]
     for r in reports:
         d = r["dev"]
@@ -250,13 +266,16 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
             f" | {fmt(d.get('top1_acceptable_ci95'))}"
             f" | {fmt(d['top3'])} | {fmt(d['top20'])} | {fmt(d.get('assign_coverage'))}"
             f" | {fmt(d.get('assign_precision'))} | {fmt(d.get('no_match_f1'))}"
-            f" | {fmt(r['ms_per_line'], pct=False)} |"
+            f" | {fmt(d.get('altered_f1'))} | {fmt(r['ms_per_line'], pct=False)} |"
         )
     lines += [
         "",
         "Coverage = share of all dev lines coded automatically. 0% coverage means the system",
         "never reaches 98% precision on dev at any threshold, so the safe policy assigns nothing",
         "and every line goes to REVIEW / NO_MATCH.",
+        "",
+        "Altered F1 = the altered flag (a stock door cut down or re-sized; labelling policy v2)",
+        "on lines that have a code. B0-B3 share the rule-based flag; LLM systems add their own.",
         "",
     ]
     RESULTS_PATH.write_text("\n".join(lines), encoding="utf-8")

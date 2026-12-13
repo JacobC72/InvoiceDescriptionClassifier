@@ -41,3 +41,21 @@ not_a_door. The label app gets a re-check queue so test items can be re-labelled
 Claude reading them.
 Next: the missing-size rule (user's call), then implement policy v2 and publish
 leaderboard v0.
+
+## 2026-12-13 · Labelling policy v2: implementation
+Did: Added the missing-size rule (split by cause; user's call). Updated the guidelines
+(altered doors, NO_MATCH reasons, re-check queue). Added `GoldLabel.altered` (old records
+default to False) and `POLICY_V2_DATE`. Added `ParsedSizes.made_to_measure` and an
+`.altered` property. Built a re-check queue (`resolver.gold.recheck`) with sidebar buttons
+in the label app, plus an Altered checkbox and validation. Moved prompts to `extract_v2`
+(new `made_to_measure` field) and `judge_v2` (altered means the base door). LLM matchers
+expose `predict_altered`. The eval scores altered P/R/F1 on match lines, adds a
+`match_altered` slice, and the leaderboard gets an Altered F1 column. Fixed a bug the
+tests found: "made to fit" was treated as bespoke, and now "made to" needs a size after
+it. Verified: 178 passed, 3 xfailed; ruff and mypy clean; b3 no-dense dev numbers
+unchanged (82.4 / 86.8 / 96.7).
+Decided: the altered flag comes from extraction, not the judge. The judge picks a code,
+and extraction already reads the alteration, so adding it to the judge would duplicate
+the judgement.
+Next: the user works through the re-check queues (dev 51, test 59), then publishes
+leaderboard v0.

@@ -46,15 +46,36 @@ Only a line that leaves *no* way to narrow it to a handful of products is `too_v
   (e.g. `PFOMEX24` 35 mm vs `PFOMEXFC24` 44 mm FD30, same title). Check the FD column in the
   app and apply rule 2.
 
+### Altered doors (policy v2, 13 Dec 2026)
+A stock door that was then **cut down, sized down, altered, trimmed or re-lipped** is still
+that stock door: it's what came out of stock.
+- Tick ✔ the **base door at the size before the alteration**, and tick **Altered**.
+  "ely oak door prefinished 610 x 1981 cut down to 560 x 1981" → the Ely 610 × 1981, altered.
+- "655 x 1820 made out of 686 x 1981" → the 686 × 1981 door, altered.
+- If the base door can't be identified (no range, or no size before the alteration), use
+  the normal rules: usually `too_vague`.
+- **Made to measure** with no stock door named ("bespoke door made to 720 x 1440") has no
+  base door → NO_MATCH `bespoke_size`.
+
 ### NO_MATCH reasons
-- **bespoke_size**: altered, cut down, or made to measure ("cut down to 1220", "altered to
-  1840 high"), or a size that doesn't exist for that range. *A real door with a non-catalogue
-  size is NO_MATCH: there is no code for it.*
-- **not_in_catalogue**: a real product, but its supplier/range was not scraped (e.g. a range
-  name that appears in no supplier list, or the catalogue no longer lists it).
+- **bespoke_size**: made to measure, with no identifiable stock door. *Not* for a stock door
+  that was cut down (see above).
+- **not_in_catalogue**: a real product the supplier sells that catalogue v1 lacks. That
+  includes a range that wasn't scraped, a discontinued product, or **a size the range
+  comes in on the supplier's site but that the catalogue doesn't list**. Note the evidence
+  in Notes (e.g. "XL Joinery lists 686").
 - **too_vague**: even with candidates and search, a human can't tell which product it is
-  ("internal door 762 x 1981").
-- **not_a_door**: frames, linings, external/composite doors, services, kits without a door.
+  ("internal door 762 x 1981"). This includes **a size that looks like a typo**: the range
+  is never sold in that size anywhere ("726" where the range comes in 686 and 762).
+- **not_a_door**: frames, linings, services, kits without a door, and **external doors**
+  (front, back, stable, hardwood external ranges, doors with cills or letterboxes). External
+  doors are out of scope: they're a separate product family, not a catalogue gap.
+
+### Re-check queue
+Labels written before 13 Dec 2026 that these rules might change are queued in the app's
+sidebar ("Next dev re-check" / "Next test re-check"). Open each one, fix it if needed, and
+**save again**, even when nothing changed, to clear it. Work through the test queue
+yourself: test items are never shown to Claude.
 
 ## Matching rules
 

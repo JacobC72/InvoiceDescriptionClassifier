@@ -39,6 +39,24 @@ def test_cut_down_with_full_altered_size() -> None:
     assert parsed.altered_size.height_mm < 2032
 
 
+@pytest.mark.parametrize(
+    ("text", "altered"),
+    [
+        ("ely oak 686 x 1981 cut down to 686 x 1850", True),
+        ("mexicano 762 x 1981 sized down to 1930", True),
+        ("zorvan fire door 838 x 1981 trimmed and relipped", True),
+        ("oak door 655 x1820 made out of 686 x 1981", True),  # source door named
+        ("bespoke door made to 700 x 1500 oak", False),  # made to measure
+        ("made to measure oak door 700 x 1500", False),
+        ("ely oak 686 x 1981", False),
+        ("ely oak altered", False),  # no ordered size -> no identifiable base door
+        ("oak frame made to fit 838 x 1981", False),  # "made to fit" isn't bespoke
+    ],
+)
+def test_altered_flag_policy_v2(text: str, altered: bool) -> None:
+    assert parse_sizes(text).altered is altered
+
+
 def test_multi_door_line_keeps_every_size() -> None:
     parsed = parse_sizes("6 ely oak doors - 5 x 1981 x 762, 1 fire door 1981 x 686")
     assert [s.width_mm for s in parsed.all_sizes] == [762, 686]
