@@ -81,3 +81,16 @@ plus the queue. Verified: 182 passed, 3 xfailed; ruff and mypy clean. b3 no-dens
 82.8 / 87.1 / 96.8, which includes the user's v2 re-labels.
 Decided: —
 Next: the user works through the v3 queue (dev 7, test 6), then leaderboard v0.
+
+## 2026-12-13 · Leaderboard v0
+Did: The user worked through the v3 queue; both queues are empty. Wexford confirms the
+rule: LPD sells only single Wexford doors, so a Wexford bi-fold line is single doors.
+Published `docs/results.md` (dev, n=155): hybrid no-dense 81.9% top-1 [73.2, 89.4] /
+86.2% top-3 / 95.7% top-20; hybrid + dense 74.5 / 85.1 / 96.8; BM25 58.5 / 78.7 / 91.5;
+v1 matcher 69.1 / 78.7 / 88.3; rule-based altered F1 75.0%. The `publish` text no
+longer says "labelling in progress", and it now explains that NO_MATCH F1 is the
+"always NO_MATCH" value while coverage is 0%. Dev outcomes are now: 94 match (5
+altered), 26 not_in_catalogue, 20 too_vague, 11 not_a_door, 4 bespoke_size.
+Tests: 182 passed, 3 xfailed.
+Decided: none.
+Next: the first paid run of b4 and b5 on dev, then leaderboard v1 with cost columns.

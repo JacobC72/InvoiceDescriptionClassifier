@@ -57,11 +57,11 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 1: labelling, stopped at 155 dev / 153 test
 - [ ] Phase 1: blind re-label of 50 items for agreement (≥ 1 week after labelling)
 - [x] Phase 2: metrics, eval runner, baselines B0–B2, v1 classifier audit
-- [ ] Phase 2: labelling policy v2 (altered flag, external doors), applied to the
+- [x] Phase 2: labelling policy v2 (altered flag, external doors), applied to the
       schema, app, guidelines and labels
-- [ ] Phase 2: labelling policy v3 (pairs and bi-folds), applied to the guidelines,
+- [x] Phase 2: labelling policy v3 (pairs and bi-folds), applied to the guidelines,
       retrieval, judge prompt and labels
-- [ ] Phase 2: leaderboard v0 published to `docs/results.md`
+- [x] Phase 2: leaderboard v0 published to `docs/results.md` (13 Dec 2026)
 - [x] Phase 3: size and line parser, PII scrubber, exact-code path, hybrid retrieval
 - [x] Phase 3: exit check on the larger dev set. Recall@20 = 96.7% (target ≥ 95%)
 - [x] Phase 4: LLM client, cache, budget guard, extract and judge prompts, b4/b5 matchers
@@ -77,36 +77,48 @@ These need a decision (via `/replan` where they change the plan):
 1. ~~Altered doors~~: resolved 13 Dec 2026, base code + altered flag (see Decisions).
 2. ~~External doors~~: resolved 13 Dec 2026, not_a_door (see Decisions).
    ~~Size the range doesn't come in~~: resolved 13 Dec 2026, split by cause (see Decisions).
-3. **Catalogue gaps.** 43 of 155 dev lines are not_in_catalogue. Recurring groups: external
-   doors, JB Kind ranges, FD30 plywood / paint-grade blanks, LPD legacy or missing variants,
-   Deanta missing variants, pairs and bi-folds. These feed catalogue v2.
+3. **Catalogue gaps.** 26 of 155 dev lines are not_in_catalogue after policies v2 and v3
+   (it was 43, but external doors moved to not_a_door and typo sizes to too_vague).
+   Recurring groups: JB Kind ranges, FD30 plywood / paint-grade blanks, LPD legacy or
+   missing variants, and Deanta missing variants. These feed catalogue v2.
 4. **Generic "any FD30" lines** (with or without a vision panel) are too_vague today. Should
    the system return a category-level answer for these instead of NO_MATCH?
 
 ## Next task
-**Apply labelling policy v2, re-label, and publish leaderboard v0.**
-1. ~~Get the user's call on the missing-size rule~~ (done: split by cause).
-2. ~~Update the guidelines~~ (done 13 Dec 2026).
-3. ~~`GoldLabel.altered` and the app checkbox~~ (done).
-4. ~~Re-check queue in the label app~~ (done: sidebar buttons, `resolver.gold.recheck`).
-   ~~The user works through the v2 queues~~ (done 13 Dec 2026, both empty).
-   ~~Policy v3 code: guidelines rule 6, retrieval scoring, judge prompt, queue~~ (done).
-   **Waiting on the user:** work through the v3 queue (dev 7, test 6) in the app. **Claude never
-   prints or reads test descriptions or notes.** To check progress, count the remaining
-   queue items only.
-5. ~~`judge_v2` and `extract_v2`~~ (done). The altered flag comes from extraction (the
-   `made_to_measure` field), not the judge.
-6. ~~Eval: altered precision/recall/F1, a `match_altered` slice, and an Altered F1
-   column~~ (done).
-7. Once both queues are empty, run `uv run python -m resolver.eval.run --system all --publish` and commit
-   `docs/results.md`.
+**First paid LLM run: b4 (LLM extraction) and b5 (+ LLM judge) on dev, then leaderboard v1.**
+1. The user puts `ANTHROPIC_API_KEY=...` in `.env` (`cp .env.example .env`). Never print
+   or commit the key.
+2. Check the starting spend: `uv run python -m resolver.llm.spend` (should be $0).
+3. Run `uv run python -m resolver.eval.run --system b4_llm_extract`, then
+   `--system b5_llm_judge`. Dev only, never `--include-test`. Check the printed `LLM:`
+   line for spend, cache hits and fallbacks. **Any fallback means the numbers aren't a
+   clean LLM result**, so read `last_error` and fix the cause before trusting them.
+4. Read the dev failures (`eval/runs/<latest>_b5_llm_judge/failures.csv`, gitignored,
+   dev rows only) and group them: extraction error, judge error, retrieval miss, label
+   question.
+5. Publish a leaderboard with B0–B5:
+   `uv run python -m resolver.eval.run --system all --publish` covers B0–B3 only. Extend
+   `publish` (or the CLI) so the LLM systems' reports are included, with $ per 1,000 lines.
+6. Prompt iteration happens in a *separate* task. Here, only fix outright bugs (schema
+   errors, refusals).
 
 Done when:
-1. The guidelines give one rule each for altered, external and missing-size lines.
-2. The schema, app, judge prompt and eval all support `altered`, with tests.
-3. The user has worked through both re-check queues (v2 and v3).
-4. `docs/results.md` holds leaderboard v0 for B0–B3 with CIs.
+1. b4 and b5 have run on all 155 dev items with 0 fallbacks.
+2. Total spend is recorded in LOG.md and is under $0.50.
+3. `docs/results.md` shows B0–B5 with cost and latency columns.
+4. The failure groups are written up in LOG.md (counts and range names only, no invoice
+   text).
 5. `uv run pytest` passes.
 
-After that: the first paid run of b4 / b5 on dev (needs `ANTHROPIC_API_KEY`, expected to
-cost under $0.20).
+Gotchas:
+- Prompts are `extract_v2` and `judge_v2`. Neither has been sent yet, so the first run is
+  all cache misses. Re-runs are free (SQLite cache). Changing a prompt means bumping its
+  `PROMPT_VERSION`, and only the changed calls cost money.
+- Budget caps are $4 total and $1 per run (`RESOLVER_LLM_BUDGET_*`). The guard refuses a
+  call before it's made, which shows up as a fallback.
+- Leaderboard v0 (13 Dec 2026, dev): hybrid no-dense is 81.9% top-1 (CI 73–89), 86.2%
+  top-3, 95.7% top-20; the v1 matcher is 69.1 / 78.7 / 88.3. No system reaches 98%
+  precision, so coverage is 0% and NO_MATCH F1 is the "always NO_MATCH" value (56.5%)
+  until phase 5 calibration.
+- The Streamlit label app doesn't reload changes in `src/`, so restart it after editing
+  `resolver.*`.
