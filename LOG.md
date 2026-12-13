@@ -59,3 +59,14 @@ and extraction already reads the alteration, so adding it to the judge would dup
 the judgement.
 Next: the user works through the re-check queues (dev 51, test 59), then publishes
 leaderboard v0.
+
+## 2026-12-13 · Replan: labelling policy v3 (pairs and bi-folds)
+Did: No code. The user finished both v2 re-check queues and pushed to GitHub. The user
+reported that pairs and bi-folds have no separate listing. Checking catalogue v1 showed
+that holds for Deanta (0), but LPD (62 pairs, 19 bi-folds) and XL Joinery (14, 26) sell
+them as their own coded products, with pairs listed at combined width. Impact: guideline
+rule 6 and judge_v2's pair rule are superseded. Retrieval gives single doors −2 on pair
+lines, which goes against Deanta labels. A pair/bifold re-check queue is needed.
+Decided: use the supplier's pair or bi-fold code when one exists for that range and size;
+otherwise use the single door code (two doors on a line is quantity).
+Next: implement v3, then the user works through the v3 queue, then leaderboard v0.

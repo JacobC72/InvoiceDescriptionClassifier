@@ -42,6 +42,14 @@ file is the short operational view, and the two are kept consistent.
   supplier sells that size, the label is `not_in_catalogue`, because it's a real gap. If
   the size looks like a typo or exists nowhere, the label is `too_vague`. Reason: this
   keeps the catalogue-gap count honest for catalogue v2.
+- **Pairs and bi-folds: use the set's code if the supplier sells one, otherwise the single
+  door** (decided 13 Dec 2026, labelling policy v3). LPD (81) and XL Joinery (40) list pairs
+  and bi-folds as their own products, and pairs are listed at their combined width. Deanta
+  has none, so "Deanta X pair 610 x 1981" is two single 610 doors and the label is the single
+  door code. Reason: the user found that Deanta pairs and bi-folds have no listing and are
+  sold as single leaves. The catalogue check showed LPD and XL do sell sets. This
+  supersedes guideline rule 6 ("a single door is not a match for a pair") and the
+  judge_v2 rule that "pair" rules out a single door.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -51,6 +59,8 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 2: metrics, eval runner, baselines B0–B2, v1 classifier audit
 - [ ] Phase 2: labelling policy v2 (altered flag, external doors), applied to the
       schema, app, guidelines and labels
+- [ ] Phase 2: labelling policy v3 (pairs and bi-folds), applied to the guidelines,
+      retrieval, judge prompt and labels
 - [ ] Phase 2: leaderboard v0 published to `docs/results.md`
 - [x] Phase 3: size and line parser, PII scrubber, exact-code path, hybrid retrieval
 - [x] Phase 3: exit check on the larger dev set. Recall@20 = 96.7% (target ≥ 95%)
@@ -79,9 +89,13 @@ These need a decision (via `/replan` where they change the plan):
 2. ~~Update the guidelines~~ (done 13 Dec 2026).
 3. ~~`GoldLabel.altered` and the app checkbox~~ (done).
 4. ~~Re-check queue in the label app~~ (done: sidebar buttons, `resolver.gold.recheck`).
-   **Waiting on the user:** work through the dev queue (51 items) and the test queue
-   (59 items) in the app, saving each one again. **Claude never prints or reads test
-   descriptions or notes.** To check progress, count the remaining queue items only.
+   ~~The user works through the v2 queues~~ (done 13 Dec 2026, both empty).
+   **Policy v3 (pairs and bi-folds):** update the guidelines (rule 6). Retrieval stops
+   penalising single doors on pair/bifold lines. The judge prompt allows a single door for
+   a supplier with no pair product. The re-check queue adds pair/bifold lines labelled
+   before v3. Then the user works through that queue for dev and test. **Claude never
+   prints or reads test descriptions or notes.** To check progress, count the remaining
+   queue items only.
 5. ~~`judge_v2` and `extract_v2`~~ (done). The altered flag comes from extraction (the
    `made_to_measure` field), not the judge.
 6. ~~Eval: altered precision/recall/F1, a `match_altered` slice, and an Altered F1
@@ -92,7 +106,7 @@ These need a decision (via `/replan` where they change the plan):
 Done when:
 1. The guidelines give one rule each for altered, external and missing-size lines.
 2. The schema, app, judge prompt and eval all support `altered`, with tests.
-3. The user has worked through both re-check queues.
+3. The user has worked through both re-check queues (v2 and v3).
 4. `docs/results.md` holds leaderboard v0 for B0–B3 with CIs.
 5. `uv run pytest` passes.
 
