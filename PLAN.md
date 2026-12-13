@@ -88,13 +88,12 @@ These need a decision (via `/replan` where they change the plan):
 
 ## Next task
 **Judge prompt iteration (judge_v3) on dev, aimed at the first paid run's failure groups.**
-Leaderboard v1 (dev): b5 is 88.3% top-1 [81.4, 94.3] / 92.6% top-3, $0.48 per 1k lines;
-b4 is 85.1 / 90.4 at $0.18. Of b5's 11 misses on match lines, 4 are judge errors. On the
-61 NO_MATCH lines the judge picked a code 19 times (2 at high confidence), and that is
-what blocks 98% precision. See LOG.md 2026-12-13 "First paid LLM run" for the groups.
-1. First, the user settles the 4 label questions in the label app (dev only), so the
-   prompt isn't tuned towards labels that may change. Then re-run b5, which is free from
-   the cache.
+Leaderboard v1 (dev, after the label corrections): b5 is 92.5% top-1 / 94.6% top-3,
+$0.48 per 1k lines; b4 is 89.2 / 92.5 at $0.18. Of b5's 7 misses on the 93 match lines,
+4 are judge errors. On the 62 NO_MATCH lines the judge picked a code 19 times (2 at high
+confidence), and that is what blocks 98% precision. See the LOG.md entries of
+2026-12-13 for the groups.
+1. Re-run b5 first, so the baseline is today's (free from the cache).
 2. Write `judge_v3` with a new `PROMPT_VERSION`. Targets:
    - Choosing NONE on bi-fold lines: under policy v3, a Deanta bi-fold is single doors.
    - Choosing NONE when the right code is in the shortlist with a stated colour or finish.
@@ -103,7 +102,7 @@ what blocks 98% precision. See LOG.md 2026-12-13 "First paid LLM run" for the gr
    Keep extraction at `extract_v2`, so only judge calls cost money (about $0.05 a run).
 3. Each iteration is one b5 run. Stop after at most 4 paid iterations, and keep the best
    by top-1 *and* by the count of NO_MATCH lines with a high-confidence pick.
-4. Report b5 before and after with CIs. With n=94 match lines, one line is about 1.1
+4. Report b5 before and after with CIs. With n=93 match lines, one line is about 1.1
    points, so say plainly when a change is within noise.
 
 Done when:
@@ -125,5 +124,8 @@ Gotchas:
 - The b4/b5 altered F1 (72.7%) is slightly below the rule-based flag (75.0%), on only 5
   altered dev lines. That's noise-level, but worth a look in the ablations task.
 - No test labels or test notes are read. Dev only.
+- The label app's catalogue search under-ranks LPD "Pre Finished" products when a line
+  says "prefinished", and it searches the whole multi-line text. No other dev label was
+  affected. Test can't be audited without reading it, so this is a known risk there.
 - The Streamlit label app doesn't reload changes in `src/`, so restart it after editing
   `resolver.*`.

@@ -133,3 +133,23 @@ fixed 4 and broke 1):
 Tests: 188 passed, 3 xfailed; ruff and mypy clean.
 Decided: none (bug fixes only, no prompt changes, per the task).
 Next: the user settles the 4 dev label questions, then judge_v3 prompt iteration.
+
+## 2026-12-13 · Dev label corrections from the paid-run failures
+Did: The user settled the 4 label questions. Three were changed in the app: Coventry
+prefinished gets the Deanta code as an alternative; the Mexicano line becomes the
+standard white primed door, still altered, with no FD60 alternative; the architrave line
+becomes not_a_door. Claude appended the fourth, with the user's approval: the Carini
+line becomes the prefinished code. Cause: the label app's search couldn't surface it.
+With the whole line as the query, the right code ranked 868th, and the app shows 15. The
+range name was misspelled, and LPD writes "Pre Finished" as two words where the line
+says "prefinished", so every Deanta "prefinished oak" door outranked it. An audit of the
+other 43 dev lines that say prefinished found no other label with a non-prefinished
+code. Re-scored from the cache at $0 (dev n=155; now 93 match, 62 NO_MATCH):
+b5 92.5% top-1 / 94.6% top-3 / 98.9% top-20; b4 89.2 / 92.5 / 98.9;
+b3 no-dense 86.0 / 88.2 / 96.8; v1 matcher 69.9 / 79.6 / 88.2.
+Failure groups now: judge error 4 (Galway bi-fold, Melbourne, Montreal, Tribeca),
+extraction error 1 (Coventry "fd"), retrieval miss 2 (textured 6-panel, oak shaker
+4-panel with no size), label question 0. The judge picked a code on 19 of 62 NO_MATCH
+lines (2 high).
+Decided: none.
+Next: judge_v3 prompt iteration.
