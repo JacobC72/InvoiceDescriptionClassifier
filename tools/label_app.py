@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 
 import pandas as pd
 import streamlit as st
-from rapidfuzz import fuzz, process
 
 from resolver.catalogue.build import MANIFEST_PATH, load_catalogue
 from resolver.gold.recheck import recheck_reasons
@@ -27,6 +26,7 @@ from resolver.gold.schema import (
     latest_labels,
     read_jsonl,
 )
+from resolver.gold.search import default_query, search, width_hint
 
 st.set_page_config(page_title="Gold labelling", layout="wide")
 
@@ -149,7 +149,7 @@ for cand in item.candidates:
 
 st.markdown("##### Search the catalogue")
 s1, s2, s3 = st.columns([0.6, 0.2, 0.2])
-query = s1.text_input("Query", value=item.description.lower(), key=f"q-{item.id}")
+query = s1.text_input("Query", value=default_query(item.description), key=f"q-{item.id}")
 suppliers = ["any", *sorted(cat["supplier"].unique())]
 supplier = s2.selectbox("Supplier", suppliers, key=f"sup-{item.id}")
 width = s3.number_input("Width mm (0 = any)", 0, 2500, 0, key=f"w-{item.id}")
@@ -159,15 +159,10 @@ if supplier != "any":
 if width:
     pool = pool[(pool["width_mm"] - width).abs() <= 10]
 shown = {c.code for c in item.candidates}
-hits = process.extract(
-    query.lower(),
-    pool["official_description"].str.lower().to_dict(),
-    scorer=fuzz.token_set_ratio,
-    limit=15,
-)
-for _, score, code in hits:
+# Ties go to the width filter if set, else to the width parsed from the line.
+for code, score in search(query, pool, width or width_hint(item.description)):
     if code not in shown:
-        product_row(str(code), f"search {score:.0f}", "search")
+        product_row(code, f"search {score:.0f}", "search")
 
 # ---------- decision ----------
 st.markdown("##### Decision")
