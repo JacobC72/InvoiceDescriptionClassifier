@@ -14,7 +14,12 @@ import pandas as pd
 import streamlit as st
 
 from resolver.catalogue.build import MANIFEST_PATH, load_catalogue
-from resolver.gold.recheck import recheck_reasons
+from resolver.gold.recheck import (
+    AuditCatalogue,
+    dropped_on_resave,
+    label_history,
+    recheck_reasons,
+)
 from resolver.gold.schema import (
     ITEMS_PATH,
     LABELS_PATH,
@@ -41,13 +46,20 @@ def items() -> list[GoldItem]:
     return list(read_jsonl(ITEMS_PATH, GoldItem))
 
 
+@st.cache_resource
+def audit_catalogue() -> AuditCatalogue:
+    return AuditCatalogue(load_catalogue())
+
+
 def catalogue_sha() -> str:
     return str(json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))["sha256"])
 
 
 cat = catalogue()
+audit_cat = audit_catalogue()
 all_items = items()
 labels = latest_labels(LABELS_PATH)
+history = label_history(LABELS_PATH)
 
 if not all_items:
     st.error(f"No items found. Run `uv run python -m resolver.gold.sample` first ({ITEMS_PATH}).")
@@ -82,14 +94,17 @@ with st.sidebar:
             st.rerun()
 
     # Re-check queue: labels written before a policy change that the new rules might
-    # affect (v2: altered / external / missing size; v3: pairs and bi-folds).
+    # affect (v2: altered / external / missing size; v3: pairs and bi-folds), plus the
+    # audit v1 checks for label errors (finish, catalogue hit, second supplier, fire).
     st.divider()
-    st.markdown("**Policy re-check**")
+    st.markdown("**Policy / audit re-check**")
     for split in ("dev", "test"):
         queue = [
             i
             for i, it in enumerate(all_items)
-            if it.split == split and it.id in labels and recheck_reasons(it, labels[it.id])
+            if it.split == split
+            and it.id in labels
+            and recheck_reasons(it, labels[it.id], audit_cat, history.get(it.id))
         ]
         if st.button(f"Next {split} re-check ({len(queue)} left)", disabled=not queue):
             later = [i for i in queue if i > st.session_state.idx]
@@ -111,8 +126,8 @@ st.caption(
     f" · appears {item.occurrences}x · v1 bucket: {item.v1_bucket}"
     + (" · **already labelled**" if existing else "")
 )
-if existing and (why := recheck_reasons(item, existing)):
-    st.warning("Policy re-check: " + " · ".join(why) + ". Save again to clear it.")
+if existing and (why := recheck_reasons(item, existing, audit_cat, history.get(item.id))):
+    st.warning("Re-check: " + " · ".join(why) + ". Save again to clear it.")
 
 selected: list[str] = []
 alternatives: list[str] = []
@@ -144,8 +159,20 @@ def product_row(code: str, note: str, key_prefix: str) -> None:
 
 
 st.markdown("##### Candidates  (✔ = the product · ≈ = equally plausible alternative)")
+# The saved ✔ / ≈ codes are always shown: a code that's neither a candidate nor in the
+# current search results would otherwise have no checkbox, and saving would drop it.
+saved = [] if not existing else [*existing.codes, *existing.alternatives]
+for code in saved:
+    if code in cat.index:
+        product_row(code, "saved label", "saved")
+# Codes the label had before the audit that the first re-save dropped (possibly unseen).
+for code in dropped_on_resave(history.get(item.id, [])):
+    if code not in saved and code in cat.index:
+        product_row(code, "before audit: dropped on re-save, restore?", "dropped")
+        saved.append(code)
 for cand in item.candidates:
-    product_row(cand.code, f"{cand.source} {cand.score:.0f}", "cand")
+    if cand.code not in saved:
+        product_row(cand.code, f"{cand.source} {cand.score:.0f}", "cand")
 
 st.markdown("##### Search the catalogue")
 s1, s2, s3 = st.columns([0.6, 0.2, 0.2])
@@ -158,7 +185,7 @@ if supplier != "any":
     pool = pool[pool["supplier"] == supplier]
 if width:
     pool = pool[(pool["width_mm"] - width).abs() <= 10]
-shown = {c.code for c in item.candidates}
+shown = {c.code for c in item.candidates} | set(saved)
 # Ties go to the width filter if set, else to the width parsed from the line.
 for code, score in search(query, pool, width or width_hint(item.description)):
     if code not in shown:

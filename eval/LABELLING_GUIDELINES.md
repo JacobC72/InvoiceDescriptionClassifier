@@ -78,6 +78,18 @@ sidebar ("Next dev re-check" / "Next test re-check"). Open each one, fix it if n
 **save again**, even when nothing changed, to clear it. Work through the test queue
 yourself: test items are never shown to Claude.
 
+The same queue holds the **label audit** (v1, 14 Dec 2026): rule-based checks for the
+label-error types found on dev. Each warning starts with "audit:" and says what to look at:
+- *finish conflict*: the line states a finish and a ✔ or ≈ code has another one;
+- *NO_MATCH with a catalogue hit*: the catalogue has the named range at this size (search
+  for it; rules 1-3 still apply);
+- *second supplier*: another supplier sells the same door and the line names none, so it
+  may belong as ≈ (rule 5);
+- *unstated fire rating*: a fire-rated code on a line that doesn't mention fire (rule 2).
+These are prompts, not verdicts: if the label is right, save it unchanged. The checks look
+only at the line, the label and the catalogue, never at a model's answer, so fixing what
+they flag can't bias the test score towards a model.
+
 ## Matching rules
 
 1. **Size must match.** Width and height must match a catalogue variant (±10 mm for typos

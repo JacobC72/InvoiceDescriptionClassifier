@@ -46,6 +46,9 @@ class GoldItem(BaseModel):
 POLICY_V2_DATE = datetime(2026, 12, 13, tzinfo=UTC)
 # Policy v3 (pairs / bi-folds: set code if the supplier sells one, else the single door).
 POLICY_V3_DATE = datetime(2026, 12, 13, 17, 41, tzinfo=UTC)
+# Label audit v1 (resolver.gold.recheck.audit_reasons): rule-based checks for the label-error
+# types found on dev. Labels saved after this date have been looked at, so they're not flagged.
+AUDIT_V1_DATE = datetime(2026, 12, 14, tzinfo=UTC)
 
 
 class NoMatchReason(StrEnum):

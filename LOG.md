@@ -236,3 +236,38 @@ Decided: test labels are audited by model-independent checks (finish conflict, N
 despite a catalogue hit, missing second-supplier ≈, unstated fire rating), never by
 model predictions, so the final test score isn't biased upwards.
 Next: implement the checks, validate them on dev, then the user clears the test queue.
+
+## 2026-12-14 · Test-label audit (audit v1)
+Did: Added four model-independent label checks to `resolver.gold.recheck` (`audit_flags`,
+`AuditCatalogue`; `AUDIT_V1_DATE` in schema.py): finish conflict, NO_MATCH with a
+catalogue hit, missing second-supplier ≈, unstated fire rating. They use only the line,
+the label and catalogue v1. A range counts as named when all its identifying words are in
+the spell-corrected line; stated colour, glass, material, finish, fire rating and panel /
+light count must fit; for NO_MATCH hits the trade convention applies (unstated glazing,
+fire and pair mean solid, non-fire, single); laminate only if stated, except between
+suppliers. CLI: `uv run python -m resolver.gold.recheck --split dev [--show]`; `--show`
+is refused for test. The label app's queue and warning include the audit; guidelines
+explain it. Tests: `tests/gold/test_recheck.py` (synthetic catalogue and lines).
+Dev tuning: the first run flagged 15 dev labels; 12 were false alarms (mostly products in a
+colour other than the one the line states, plus bi-folds, glazed and laminate variants). Final dev run: 3
+flags. Per check: finish conflict 1 (false alarm: Tribeca #264, the user had confirmed
+only prefinished exists); NO_MATCH hit 1 (real: #169 is the LPD oak Vancouver 5P 762);
+second supplier 1 (real: #279 gets the Deanta Coventry FD30 as ≈); unstated fire 0.
+Recall, by re-running the checks on superseded dev label versions: 9 of 9 known errors of
+these types caught (Galway bi-fold, 2 Ravello, Cambridge, Carini, Mexicano FD60, Coventry
+#64, both Montreal light grey).
+Test (counts only): 10 of 153 labels flagged: finish conflict 3, NO_MATCH hit 5, second
+supplier 0, unstated fire 2. The user cleared the queue.
+App bug found while clearing: a saved ✓/≈ code that wasn't a candidate or search hit
+had no checkbox, so re-saving dropped it. Re-saves had dropped codes on 1 dev and 5 test
+labels. Fix: saved codes are always shown, and `dropped_on_resave` queues codes dropped by
+the first post-audit save until saved again. The user reviewed them: all but one drop were
+intentional (the dev #279 LPD ≈ was restored).
+Catalogue v2 gaps the user found: LAMBLAVAN30 (non-fire 762) and EINOAKGL27.
+Re-published dev from the cache at $0 (0 API calls; total spend still $0.332). Dev n=155 is
+now 96 match / 59 NO_MATCH: b5 95.8% top-1, 51.0% coverage at 98% precision, NO_MATCH F1
+87.4%; b4 89.6%; b3 no-dense 86.5%; b5 judge_v2 92.7%.
+Tests: 216 passed, 3 xfailed; ruff and mypy clean.
+Decided: a product missing from catalogue v1 is never a label; use the nearest catalogue
+code as unsure and record the gap for catalogue v2.
+Next: phase 4 ablations (top-k metric consistency, local-model judge, judge variance).

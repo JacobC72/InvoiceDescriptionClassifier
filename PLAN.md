@@ -57,6 +57,10 @@ file is the short operational view, and the two are kept consistent.
   and run on every test item. Reason: dev showed label errors from the label app's
   search blind spot and missed supplier alternatives. Fixing test labels only where a
   model disagrees would bias the final score upwards.
+- **A product missing from catalogue v1 can't be a ✔ or ≈** (decided 14 Dec 2026). When
+  the right product exists but v1 lacks it (e.g. a size or glazed variant the supplier
+  sells), label the closest equivalent catalogue code as unsure if one fits, and record
+  the gap for catalogue v2. Reason: v1 is frozen so labels and metrics stay comparable.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -75,7 +79,8 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 4: first paid run (b4, b5 on dev; $0.075) and leaderboard v1 with cost and
       latency columns (13 Dec 2026)
 - [x] Phase 4: judge prompt iteration, judge_v4 chosen (13 Dec 2026)
-- [ ] Phase 4: test-label audit (checks from dev label errors) before phase 5
+- [x] Phase 4: test-label audit (checks from dev label errors) before phase 5; dev and
+      test re-check queues cleared (14 Dec 2026)
 - [ ] Phase 4: ablations
 - [ ] Phase 5: calibration, thresholds, one-time test run
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
@@ -91,45 +96,19 @@ These need a decision (via `/replan` where they change the plan):
 3. **Catalogue gaps.** 26 of 155 dev lines are not_in_catalogue after policies v2 and v3
    (it was 43, but external doors moved to not_a_door and typo sizes to too_vague).
    Recurring groups: JB Kind ranges, FD30 plywood / paint-grade blanks, LPD legacy or
-   missing variants, and Deanta missing variants. These feed catalogue v2.
+   missing variants, and Deanta missing variants. These feed catalogue v2. The user also
+   found, during the 14 Dec audit, LPD products that exist but v1 lacks: the
+   non-fire Black Ash Laminate Vancouver 5P at 762 (LAMBLAVAN30) and a glazed Oak
+   Eindhoven at 686 (EINOAKGL27).
 4. **Generic "any FD30" lines** (with or without a vision panel) are too_vague today. Should
    the system return a category-level answer for these instead of NO_MATCH?
 
 ## Next task
-**Test-label audit: re-check queue checks for the label-error types found on dev.**
-Dev turned up 9 label errors (LOG.md 2026-12-13). Test was labelled with the same app,
-so it probably has the same kinds. Claude never reads test items; code flags them, and
-the user reviews.
-1. In `resolver.gold.recheck`, add checks that use only the line text, the label and
-   catalogue v1:
-   - **Finish conflict:** the line states a finish (prefinished / unfinished / primed,
-     in any spelling) and a labelled code has a different one.
-   - **NO_MATCH with a catalogue hit:** a not_in_catalogue or too_vague label where the
-     catalogue has a product of the named range at the stated size (±10 mm).
-   - **Second supplier:** a match label where another supplier sells the same range at
-     that size and finish, the line names no supplier, and that product isn't an ≈.
-   - **Unstated fire rating:** a labelled code is fire-rated but the line says nothing
-     about fire.
-   Each flag gets a reason and an audit date (`AUDIT_V1_DATE`), so saving the label
-   again clears it, as in the v2/v3 queue.
-2. Run the checks on **dev** first. Claude may read dev flags: report how many are real
-   label errors and how many are false alarms, and tune the checks on dev only.
-3. Run on test, print counts per check only, and hand over to the user to work through
-   "Next test re-check" in the app.
-4. Re-publish dev (free from the cache).
-
-Done when:
-1. The checks are in `recheck.py`, with tests on synthetic lines.
-2. Dev flags have been reviewed, with per-check counts of real errors and false alarms
-   recorded in LOG.md.
-3. Test flag counts are in LOG.md (counts only), and the user has cleared the test queue.
-4. `uv run pytest` passes. No API spend.
-
-## Queued after the next task
 **Phase 4 ablations.**
-Current default: b5 with judge_v4: 96.8% top-1, **51.0% coverage at 98% precision**
-(79 lines assigned, 0 wrong), NO_MATCH F1 88.2%, $0.59 per 1k lines, about 4 s/line.
-See the LOG.md entries of 2026-12-13.
+Current default: b5 with judge_v4 on the audited dev labels (n=155: 96 match, 59
+NO_MATCH): 95.8% top-1, **51.0% coverage at 98% precision**, NO_MATCH F1 87.4%, about
+4 s/line; cost per 1k lines is in `docs/results.md`. See the LOG.md entries of
+2026-12-13 and 2026-12-14.
 1. Fix the metric quirk: top-3 / top-20 are strict while top-1 is acceptable, so top-3
    can read below top-1. Make them consistent (report both, or acceptable for all), and
    say so in `docs/results.md`.
@@ -172,8 +151,10 @@ Gotchas:
 - The b4/b5 altered F1 (72.7%) is slightly below the rule-based flag (75.0%), on only 5
   altered dev lines. That's noise-level, but worth a look in the ablations task.
 - No test labels or test notes are read. Dev only.
-- The label app's catalogue search under-ranks LPD "Pre Finished" products when a line
-  says "prefinished", and it searches the whole multi-line text (fixed in f6b0f5f).
-  The test-label audit (next task) covers labels made before the fix.
+- Test labels have been audited (audit v1, 14 Dec 2026) and both re-check queues are
+  empty. `uv run python -m resolver.gold.recheck --split test` prints counts only and
+  refuses `--show`; keep it that way.
+- The label app now always shows a label's saved ✔ / ≈ codes. Before 14 Dec, a saved code
+  that wasn't a candidate or search hit had no checkbox, and re-saving dropped it.
 - The Streamlit label app doesn't reload changes in `src/`, so restart it after editing
   `resolver.*`.
