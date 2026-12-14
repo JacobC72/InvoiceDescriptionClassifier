@@ -33,8 +33,10 @@ class OllamaClient:
         timeout_s: float = 900.0,  # CPU: a long prompt can take minutes on a laptop
         num_ctx: int = 4096,  # judge prompt + 10 candidates is ~2k tokens
         transport: httpx.BaseTransport | None = None,
+        progress: bool = True,
     ) -> None:
         settings = settings or LLMSettings()
+        self.progress = progress
         self._model = model
         self.cache = ResponseCache(settings.cache_dir / "responses.sqlite")
         self.http = httpx.Client(base_url=base_url, timeout=timeout_s, transport=transport)
@@ -100,4 +102,10 @@ class OllamaClient:
             raise LLMError(f"Output failed schema validation: {e.error_count()} error(s)") from e
         self.api_latency_s += latency
         self.cache.put(key, result.model_dump_json(), cost_usd=0.0, latency_s=latency)
+        if self.progress:  # long CPU runs: show how far it got (answers are already saved)
+            print(
+                f"  [{self._model}] {self.calls} new answers saved "
+                f"({self.cache_hits} from cache), last took {latency:.0f} s",
+                flush=True,
+            )
         return result

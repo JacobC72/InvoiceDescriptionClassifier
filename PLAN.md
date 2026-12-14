@@ -90,7 +90,7 @@ file is the short operational view, and the two are kept consistent.
       test re-check queues cleared (14 Dec 2026)
 - [x] Phase 4: ablations: consistent top-k, judge variance (8 of 155 picks change across
       3 runs), range list in the prompt, altered flag rules vs LLM (14 Dec 2026)
-- [ ] Phase 4: local-model judge row (qwen2.5:3b, 30-line sample; needs a quiet machine)
+- [ ] Phase 4: local-model judge row (qwen2.5:3b, all 155 dev lines; overnight run)
 - [ ] Phase 5: calibration, thresholds, one-time test run
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
 - [ ] Phase 7: CPU fine-tuning and retraining loop
@@ -120,8 +120,11 @@ F1 87.4%, $0.60 per 1k lines, about 4 s/line. The judge's own noise: across 3 ru
 155 picks change; top-1 ranges 93.8 to 95.8 and coverage 51.0 to 52.3. See the LOG.md
 entry of 2026-12-14 (ablations).
 1. Local-judge row. The user runs it on a quiet machine (overnight), in their own
-   terminal: `uv run python -m resolver.eval.ablations --only local_judge` (about 1 h for
-   30 lines at ~2 min/line; Ollama must be running). Then publish from the cache:
+   terminal: `uv run python -m resolver.eval.ablations --only local_judge` (all 155 dev
+   lines, the user's call on 14 Dec 2026: up to ~5 h at ~2 min/line; Ollama must be
+   running). Every answer is cached as it arrives, so a stopped run resumes by re-running
+   the same command. If the log shows fallbacks, re-run it (failed lines aren't cached).
+   Then publish from the cache:
    `uv run python -m resolver.eval.ablations --publish`. Add one LOG line with its top-1,
    picks changed vs b5 and ms/line.
 2. Phase 5 (`docs/03_plan.md`): calibrate the b5 score on dev (the judge gives only 3

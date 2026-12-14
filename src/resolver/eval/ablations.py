@@ -79,7 +79,7 @@ ABLATIONS: dict[str, Ablation] = {
         lambda c: LLMJudgeMatcher(
             c, judge_llm=OllamaClient(), name=f"b5_local_judge_{DEFAULT_LOCAL_MODEL}"
         ),
-        30,  # ~2 min/line on the i5-10210U laptop: 155 lines would take ~5.5 h
+        None,  # ~2 min/line on the i5-10210U laptop: an overnight run, resumable from cache
         f"judge = {DEFAULT_LOCAL_MODEL} (Q4, Ollama, CPU); Haiku extraction",
     ),
 }

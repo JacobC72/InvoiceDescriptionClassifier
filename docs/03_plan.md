@@ -209,7 +209,7 @@ Estimates assume one person working part-time. Each phase ends with something de
       across 3 runs); catalogue range list in the judge prompt on 30 dev lines (top-1
       unchanged, coverage 50% → 30%, +52% cost: not adopted); altered flag rules vs LLM
       (75.0% vs 72.7% F1 on 5 lines: noise). Default stays b5 / judge_v4.
-- [ ] Local judge (qwen2.5:3b via Ollama, CPU) on the same 30 lines: ~2 min/line here, so
+- [ ] Local judge (qwen2.5:3b via Ollama, CPU) on all 155 dev lines: ~2 min/line here, so
       it runs overnight; 5-line check changed 4 of 5 picks vs Haiku.
 - [ ] Batch API pre-fill for large runs (50% cheaper) if spend ever matters.
 - (Cross-encoder reranker: deferred. Retrieval top-20 is already ~100% on dev; judge first.)
