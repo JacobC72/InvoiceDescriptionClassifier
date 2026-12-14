@@ -29,6 +29,31 @@ class MessagesAPI(Protocol):
     def create(self, **kwargs: Any) -> Any: ...
 
 
+class StructuredLLM(Protocol):
+    """What the judge needs: LLMClient (Claude) or OllamaClient (a local model)."""
+
+    calls: int
+    cache_hits: int
+    pipeline_cost_usd: float
+    api_latency_s: float
+    live_api_s: float
+
+    @property
+    def model(self) -> str: ...
+
+    def structured[T: BaseModel](
+        self,
+        *,
+        purpose: str,
+        system: str,
+        user: str,
+        schema: type[T],
+        prompt_version: str,
+        max_tokens: int = 1024,
+        cache_tag: str = "",
+    ) -> T: ...
+
+
 class LLMClient:
     def __init__(
         self,
@@ -69,6 +94,10 @@ class LLMClient:
             self._messages = cast(MessagesAPI, client.messages)
         return self._messages
 
+    @property
+    def model(self) -> str:
+        return self.settings.model
+
     def structured[T: BaseModel](
         self,
         *,
@@ -78,11 +107,14 @@ class LLMClient:
         schema: type[T],
         prompt_version: str,
         max_tokens: int = 1024,
+        cache_tag: str = "",
     ) -> T:
+        """cache_tag only changes the cache key, never the request: a new tag asks the same
+        question again (e.g. to measure run-to-run variance) and caches that answer apart."""
         model = self.settings.model
-        key = cache_key(
-            model, prompt_version, system, user, str(schema.model_json_schema()), str(max_tokens)
-        )
+        parts = [model, prompt_version, system, user, str(schema.model_json_schema())]
+        parts.append(str(max_tokens))
+        key = cache_key(*parts, cache_tag) if cache_tag else cache_key(*parts)
         if (hit := self.cache.get(key)) is not None:
             self.cache_hits += 1
             self.pipeline_cost_usd += hit.cost_usd

@@ -12,7 +12,7 @@ import pandas as pd
 
 from resolver.eval.types import Ranked
 from resolver.llm.budget import BudgetExceededError
-from resolver.llm.client import LLMClient, LLMError
+from resolver.llm.client import LLMClient, LLMError, StructuredLLM
 from resolver.llm.extract import extract, merge
 from resolver.llm.judge import NONE, judge
 from resolver.llm.judge import PROMPT_VERSION as JUDGE_VERSION
@@ -63,11 +63,21 @@ class LLMJudgeMatcher:
         llm: LLMClient | None = None,
         top_n: int = 10,
         prompt_version: str = JUDGE_VERSION,
+        judge_llm: StructuredLLM | None = None,
+        cache_tag: str = "",
+        name: str | None = None,
     ) -> None:
+        """judge_llm: a different model for the judge only (e.g. a local one); extraction
+        stays on `llm`. cache_tag: ask the judge again instead of replaying its cached
+        answers (run-to-run variance)."""
         if prompt_version != JUDGE_VERSION:
             self.name = f"b5_llm_{prompt_version}"  # a frozen earlier prompt, for comparison
+        if name:
+            self.name = name
         self.prompt_version = prompt_version
         self.llm = llm or LLMClient()
+        self.judge_llm: StructuredLLM = judge_llm or self.llm
+        self.cache_tag = cache_tag
         self.base = LLMExtractMatcher(catalogue, self.llm)
         self.catalogue = catalogue.set_index("code", drop=False)
         self.top_n = top_n
@@ -84,10 +94,12 @@ class LLMJudgeMatcher:
         shortlist = ranked[: self.top_n]
         try:
             decision = judge(
-                self.llm,
+                self.judge_llm,
                 text,
                 self.catalogue.loc[[r.code for r in shortlist]],
                 self.prompt_version,
+                ranges=self.base.vocabulary,
+                cache_tag=self.cache_tag,
             )
         except LLM_FAILURES as e:
             self.fallbacks += 1

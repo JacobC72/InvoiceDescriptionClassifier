@@ -204,7 +204,13 @@ Estimates assume one person working part-time. Each phase ends with something de
       from 19 to 2. After the dev label corrections: 96.8% top-1 and 51% coverage at 98%
       precision (79 of 155 lines, 0 wrong). Leaderboard v1 has
       $ / 1k lines and latency columns that are cache-independent.
-- [ ] Ablations: Haiku vs a local Ollama model; full catalogue in the prompt on a sample.
+- [x] Ablations (14 Dec 2026, `resolver.eval.ablations`, rows in `docs/results.md`):
+      top-k made "acceptable" at every k; judge run-to-run variance (8 of 155 picks change
+      across 3 runs); catalogue range list in the judge prompt on 30 dev lines (top-1
+      unchanged, coverage 50% → 30%, +52% cost: not adopted); altered flag rules vs LLM
+      (75.0% vs 72.7% F1 on 5 lines: noise). Default stays b5 / judge_v4.
+- [ ] Local judge (qwen2.5:3b via Ollama, CPU) on the same 30 lines: ~2 min/line here, so
+      it runs overnight; 5-line check changed 4 of 5 picks vs Haiku.
 - [ ] Batch API pre-fill for large runs (50% cheaper) if spend ever matters.
 - (Cross-encoder reranker: deferred. Retrieval top-20 is already ~100% on dev; judge first.)
 - **Exit:** leaderboard v1 with $ and latency columns; chosen default pipeline. Labelling

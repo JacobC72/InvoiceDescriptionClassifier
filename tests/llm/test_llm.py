@@ -19,7 +19,7 @@ from resolver.llm.client import LLMClient, LLMError
 from resolver.llm.config import LLMSettings
 from resolver.llm.extract import DoorExtraction, merge
 from resolver.llm.extract import system_prompt as extract_prompt
-from resolver.llm.judge import decision_schema, decision_schema_v2
+from resolver.llm.judge import decision_schema, decision_schema_v2, full_system_prompt
 from resolver.llm.judge import system_prompt as judge_prompt
 from resolver.llm.matchers import LLMJudgeMatcher
 from resolver.normalise.dimensions import Size
@@ -135,7 +135,7 @@ def test_uncached_latency_swaps_live_wait_for_stored_wait() -> None:
 def test_publish_has_cost_column(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     out = tmp_path / "results.md"
     monkeypatch.setattr(run, "RESULTS_PATH", out)
-    dev = {"top1_acceptable": 0.8, "top3": 0.9, "top20": 0.95}
+    dev = {"top1_acceptable": 0.8, "top3_acceptable": 0.9, "top20_acceptable": 0.95}
     run.publish(
         [
             {"system": "b3_hybrid_no_dense", "dev": dev, "ms_per_line": 28.0},
@@ -155,6 +155,39 @@ def test_cache_key_changes_with_input(tmp_path: Path) -> None:
     call(llm, "a")
     call(llm, "b")
     assert len(fake.calls) == 2
+
+
+def test_cache_tag_asks_again_without_touching_the_untagged_answer(tmp_path: Path) -> None:
+    answers = iter(["first", "second", "third"])
+    fake = FakeMessages(lambda fields, kw: Echo(answer=next(answers)))
+    llm = LLMClient(settings(tmp_path), messages_api=fake)
+    assert call(llm).answer == "first"
+    tagged = llm.structured(
+        purpose="test",
+        system="sys",
+        user="hello",
+        schema=Echo,
+        prompt_version="v1",
+        max_tokens=50,
+        cache_tag="rerun1",
+    )
+    assert tagged.answer == "second"  # a new call, not the cached answer
+    assert fake.calls[0] == fake.calls[1]  # same request: the tag only changes the cache key
+    assert call(llm).answer == "first"  # the untagged answer is untouched
+    assert len(fake.calls) == 2
+
+
+def test_publish_keeps_the_ablations_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "results.md"
+    out.write_text(f"# old\n\n{run.ABLATIONS_MARKER}\n\n## Ablations\nkeep me\n", encoding="utf-8")
+    monkeypatch.setattr(run, "RESULTS_PATH", out)
+    dev = {"top1_acceptable": 0.8, "top3_acceptable": 0.9, "top20_acceptable": 0.95, "n_match": 96}
+    run.publish([{"system": "b5_llm_judge", "dev": dev, "ms_per_line": 1.0}], 1, 1)
+    text = out.read_text(encoding="utf-8")
+    assert "# old" not in text and "keep me" in text
+    assert "With 96 match lines, one line is about 1.0 points" in text
 
 
 def test_budget_blocks_before_calling(tmp_path: Path) -> None:
@@ -286,6 +319,16 @@ def test_frozen_judge_prompts_still_load_with_their_own_schema() -> None:
     assert next(iter(decision_schema(("A1",)).model_fields)) == "reason"  # reason first from v4
 
 
+def test_range_list_prompt_is_filled_and_v4_is_unchanged() -> None:
+    filled = full_system_prompt("judge_v4_ranges", ("Ely", "Mexicano"))
+    assert "Catalogue ranges (all suppliers): Ely, Mexicano" in filled
+    assert "{range_vocabulary}" not in filled
+    with pytest.raises(ValueError, match="range names"):
+        full_system_prompt("judge_v4_ranges")
+    # judge_v4 has no slot, so passing ranges can't change its prompt (or its cache keys).
+    assert full_system_prompt("judge_v4", ("Ely",)) == judge_prompt("judge_v4")
+
+
 def test_judge_schema_only_allows_candidates_or_none() -> None:
     schema = decision_schema(("A1", "B2"))
     assert schema(choice="NONE", confidence="low", reason="r")
@@ -347,6 +390,17 @@ def test_judge_matcher_predicts_altered_from_merged_parse(
     matcher = LLMJudgeMatcher(catalogue, llm)
     assert matcher.predict_altered("ely oak door prefinished 610 x 1981 cut down to 560 x 1981")
     assert not matcher.predict_altered("ely oak door prefinished 610 x 1981")
+
+
+def test_separate_judge_llm_gets_the_judge_calls(tmp_path: Path, catalogue: pd.DataFrame) -> None:
+    llm, fake = fake_door_llm(tmp_path, None)
+    judge_llm, judge_fake = fake_door_llm(tmp_path / "judge", "PFOMEX24")
+    matcher = LLMJudgeMatcher(catalogue, llm, judge_llm=judge_llm, name="b5_other_judge")
+    assert matcher.rank("oak mexicano prefinished 610 x 1981")[0].code == "PFOMEX24"
+    assert all("choice" not in json.dumps(c["output_config"]) for c in fake.calls)
+    assert len(judge_fake.calls) == 1 and matcher.name == "b5_other_judge"
+    summary = run.llm_summary(matcher, 1)
+    assert summary is not None and summary["api_calls"] == 2
 
 
 def test_paid_systems_are_never_in_the_default_run() -> None:

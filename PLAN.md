@@ -61,6 +61,13 @@ file is the short operational view, and the two are kept consistent.
   the right product exists but v1 lacks it (e.g. a size or glazed variant the supplier
   sells), label the closest equivalent catalogue code as unsure if one fits, and record
   the gap for catalogue v2. Reason: v1 is frozen so labels and metrics stay comparable.
+- **Top-k is "acceptable" at every k** (decided 14 Dec 2026): the labelled code or a ≈
+  alternative counts, for top-1, top-3 and top-20 alike; strict values stay in
+  metrics.json. Reason: strict top-3 next to acceptable top-1 let top-3 read below top-1.
+- **The default stays b5 with judge_v4, no range list** (decided 14 Dec 2026). The range
+  list left top-1 unchanged on a 30-line sample but changed 4 picks (vs ~5% run-to-run
+  noise), cut coverage from 50% to 30%, and costs 52% more. The rule-based and LLM
+  altered flags are within one line of each other on 5 lines: neither replaces the other.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -81,7 +88,9 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 4: judge prompt iteration, judge_v4 chosen (13 Dec 2026)
 - [x] Phase 4: test-label audit (checks from dev label errors) before phase 5; dev and
       test re-check queues cleared (14 Dec 2026)
-- [ ] Phase 4: ablations
+- [x] Phase 4: ablations: consistent top-k, judge variance (8 of 155 picks change across
+      3 runs), range list in the prompt, altered flag rules vs LLM (14 Dec 2026)
+- [ ] Phase 4: local-model judge row (qwen2.5:3b, 30-line sample; needs a quiet machine)
 - [ ] Phase 5: calibration, thresholds, one-time test run
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
 - [ ] Phase 7: CPU fine-tuning and retraining loop
@@ -104,57 +113,59 @@ These need a decision (via `/replan` where they change the plan):
    the system return a category-level answer for these instead of NO_MATCH?
 
 ## Next task
-**Phase 4 ablations.**
-Current default: b5 with judge_v4 on the audited dev labels (n=155: 96 match, 59
-NO_MATCH): 95.8% top-1, **51.0% coverage at 98% precision**, NO_MATCH F1 87.4%, about
-4 s/line; cost per 1k lines is in `docs/results.md`. See the LOG.md entries of
-2026-12-13 and 2026-12-14.
-1. Fix the metric quirk: top-3 / top-20 are strict while top-1 is acceptable, so top-3
-   can read below top-1. Make them consistent (report both, or acceptable for all), and
-   say so in `docs/results.md`.
-2. Ablations, each a row in `docs/results.md` (`docs/03_plan.md` phase 4):
-   - A local model as the judge instead of Haiku, CPU only (i5-10210U, 7.6 GB RAM, no
-     GPU). Try a ~3B model at 4-bit, and time 5 lines before committing to all 155
-     (expect tens of seconds per line). Report top-1, coverage, ms/line and $0.
-   - The full catalogue range list in the judge prompt, on a sample of 30 dev lines only
-     (cost check first).
-   - Rule-based vs LLM altered flag (72.7% vs 75.0% F1 on 5 lines): report it, don't tune.
-3. Measure the judge's run-to-run variance before reading anything into small gaps:
-   re-run judge_v4 twice with the cache bypassed for that run (about $0.07 each), and
-   report how many lines change.
+**Local-judge row, then phase 5 calibration.**
+Current default: b5 with judge_v4 on dev (n=155: 96 match, 59 NO_MATCH): 95.8% top-1 /
+95.8% top-3 / 99.0% top-20 (all acceptable), **51.0% coverage at 98% precision**, NO_MATCH
+F1 87.4%, $0.60 per 1k lines, about 4 s/line. The judge's own noise: across 3 runs, 8 of
+155 picks change; top-1 ranges 93.8 to 95.8 and coverage 51.0 to 52.3. See the LOG.md
+entry of 2026-12-14 (ablations).
+1. Local-judge row. The user runs it on a quiet machine (overnight), in their own
+   terminal: `uv run python -m resolver.eval.ablations --only local_judge` (about 1 h for
+   30 lines at ~2 min/line; Ollama must be running). Then publish from the cache:
+   `uv run python -m resolver.eval.ablations --publish`. Add one LOG line with its top-1,
+   picks changed vs b5 and ms/line.
+2. Phase 5 (`docs/03_plan.md`): calibrate the b5 score on dev (the judge gives only 3
+   confidence levels plus NONE, so start from a reliability table per level, then decide
+   whether isotonic or extra features are needed, e.g. capping "high" when two suppliers
+   sell the range). Plot the precision–coverage curve; choose τ_assign (≥98% precision)
+   and τ_review. Use the variance runs (`rerun1`, `rerun2` cache tags) to show how far
+   the chosen threshold's coverage moves between runs.
+3. Do **not** run test yet: the one-time test run is its own task, after the threshold is
+   frozen and committed.
 
 Done when:
-1. Top-k metrics are consistent, and the leaderboard is re-published.
-2. The ablation rows are in `docs/results.md`, and LOG.md says which (if any) changes
-   the default pipeline.
-3. Run-to-run variance (lines changed across 3 judge_v4 runs) is recorded in LOG.md.
-4. `uv run pytest` passes. Budget for this task: $0.40.
+1. The local-judge row is in `docs/results.md` (or LOG.md says why not).
+2. Calibrated scores, the reliability table and the precision–coverage curve exist for dev,
+   with τ_assign and τ_review chosen and recorded in PLAN.md Decisions with reasons.
+3. Coverage at τ_assign is reported with its spread across the 3 judge runs.
+4. `uv run pytest` passes. Budget: $0.10 (calibration should replay the cache at $0).
 
 Gotchas:
-- Spend so far is $0.332 of the $4 cap ($1 per run). The Anthropic Console is ground
-  truth: one call that crashed in the first attempt (about $0.0004) is missing from the
-  ledger. That bug is fixed.
+- **The venv is damaged.** The label app held `.venv` open during `uv add httpx`, which
+  half-removed the editable install. `uv sync` then failed with "Access is denied" on
+  `*.dist-info\licenses` folders, with no venv process running. Everything still imports
+  with `PYTHONPATH=src` and `uv run --no-sync`. Fix first: close the label app, then
+  `uv sync`; if it is still denied, reboot, or delete `.venv` and run `uv sync` (the lock
+  file rebuilds it).
+- Spend is $0.486 of the $4 cap ($1 per run); the ablations task spent $0.153. The Anthropic
+  Console is ground truth (one ~$0.0004 call from the first paid run isn't in the ledger).
+- Coverage at 98% hangs on single lines, and the judge's own noise moves 8 picks per run.
+  Phase 5 must not trust "high" alone; and a threshold change worth less than ~5% of
+  lines is noise.
 - 0 errors in 79 assigned dev lines means precision is about 96% or better, not "100%".
-  Dev is optimistic: the prompt was tuned on dev, and labels were fixed where the model
-  disagreed.
-- Coverage at 98% hangs on single lines: before the Montreal labels were fixed, one
-  wrong high-confidence pick took it from about 20% to 0%. Phase 5 calibration should not
-  trust the judge's "high" alone (e.g. cap confidence when two suppliers sell the range).
-- judge_v2 stays as the frozen `b5_llm_judge_v2` row. Its file and schema must not change,
-  or its cached answers stop matching. Prompt examples must be synthetic, never quoted
-  from dev or test lines.
-- Haiku 5.5 thinks adaptively, and thinking tokens count toward `max_tokens`. Both
-  prompts use 2048 now. Don't lower it.
-- Re-runs are free (SQLite cache). Cost and latency in `docs/results.md` are replayed
-  from the cache, so they're stable across re-runs. Publish with
-  `uv run python -m resolver.eval.run --system all --with-llm --publish`.
-- The b4/b5 altered F1 (72.7%) is slightly below the rule-based flag (75.0%), on only 5
-  altered dev lines. That's noise-level, but worth a look in the ablations task.
-- No test labels or test notes are read. Dev only.
-- Test labels have been audited (audit v1, 14 Dec 2026) and both re-check queues are
-  empty. `uv run python -m resolver.gold.recheck --split test` prints counts only and
-  refuses `--show`; keep it that way.
-- The label app now always shows a label's saved ✔ / ≈ codes. Before 14 Dec, a saved code
-  that wasn't a candidate or search hit had no checkbox, and re-saving dropped it.
+  Dev is optimistic: the prompt was tuned on dev and labels were fixed where it disagreed.
+- Cache tags: `LLMJudgeMatcher(cache_tag=...)` re-asks the judge without touching the
+  default answers. `rerun1` and `rerun2` exist for judge_v4 on all dev lines.
+- The local judge (qwen2.5:3b, Ollama) needs ~2.2 GB free RAM. With ~0.7 GB free it swapped
+  (126 s/line), and Claude Code killed background runs for low memory. Its 5-line timing
+  check changed 4 of 5 picks vs Haiku.
+- judge_v2 and judge_v4 prompt files and schemas must not change (cached answers). Prompt
+  examples must be synthetic. Haiku 5.5 thinking counts toward `max_tokens` (2048; don't
+  lower it).
+- Publish the leaderboard with `uv run python -m resolver.eval.run --system all --with-llm
+  --publish`; it keeps the ablations section, which `resolver.eval.ablations --publish`
+  rewrites.
+- No test labels or test notes are read. Dev only. `resolver.gold.recheck --split test`
+  prints counts only and refuses `--show`; keep it that way.
 - The Streamlit label app doesn't reload changes in `src/`, so restart it after editing
   `resolver.*`.

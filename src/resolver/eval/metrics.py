@@ -60,14 +60,15 @@ def topk_recall(cases: Sequence[Case], k: int, strict: bool = True) -> float:
     return hits / len(match)
 
 
-def mrr(cases: Sequence[Case]) -> float:
+def mrr(cases: Sequence[Case], strict: bool = True) -> float:
     match = [c for c in cases if c.is_match]
     if not match:
         return float("nan")
     total = 0.0
     for c in match:
+        ok = c.gold if strict else c.acceptable
         for rank, r in enumerate(c.ranked, start=1):
-            if r.code in c.gold:
+            if r.code in ok:
                 total += 1 / rank
                 break
     return total / len(match)
@@ -191,6 +192,8 @@ def bootstrap_ci(
 
 # ---------- summary ----------
 
+TOP_K = (1, 3, 5, 20)
+
 
 def summarise(cases: Sequence[Case], threshold: float | None, ci: bool = True) -> dict[str, object]:
     match = [c for c in cases if c.is_match]
@@ -199,12 +202,15 @@ def summarise(cases: Sequence[Case], threshold: float | None, ci: bool = True) -
         "n_match": len(match),
         "n_no_match": len(cases) - len(match),
         "n_multi_product": sum(len(c.label.codes) > 1 for c in cases),
-        "top1_strict": topk_recall(cases, 1, strict=True),
-        "top1_acceptable": topk_recall(cases, 1, strict=False),
-        "top3": topk_recall(cases, 3),
-        "top5": topk_recall(cases, 5),
-        "top20": topk_recall(cases, 20),
-        "mrr": mrr(cases),
+        # Every top-k is reported both ways; the leaderboard uses acceptable throughout,
+        # so top-3 can never read below top-1.
+        **{
+            f"top{k}_{kind}": topk_recall(cases, k, strict=kind == "strict")
+            for k in TOP_K
+            for kind in ("acceptable", "strict")
+        },
+        "mrr_acceptable": mrr(cases, strict=False),
+        "mrr_strict": mrr(cases, strict=True),
         "top1_weighted_by_occurrences": _weighted_top1(match),
     }
     alt = altered_scores(cases)
@@ -260,7 +266,7 @@ def slice_table(
         row: dict[str, float] = {
             "n": len(group),
             "top1_acceptable": topk_recall(group, 1, strict=False),
-            "top3": topk_recall(group, 3),
+            "top3_acceptable": topk_recall(group, 3, strict=False),
         }
         if threshold is not None:
             row["assign_coverage"] = point_at(group, threshold).coverage

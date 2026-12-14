@@ -11,7 +11,7 @@ from typing import Any, Literal, cast
 import pandas as pd
 from pydantic import BaseModel, create_model
 
-from resolver.llm.client import LLMClient
+from resolver.llm.client import StructuredLLM
 from resolver.normalise.pii import scrub
 
 # v2: altered stock doors -> base door, not NONE.
@@ -22,6 +22,7 @@ from resolver.normalise.pii import scrub
 #     2026-12-13; their files were removed because their examples quoted dev lines.)
 PROMPT_VERSION = "judge_v4"
 NONE = "NONE"
+RANGES_SLOT = "{range_vocabulary}"
 
 
 class JudgeDecision(BaseModel):
@@ -67,8 +68,24 @@ def describe(row: pd.Series) -> str:
     )
 
 
+def full_system_prompt(version: str, ranges: tuple[str, ...] = ()) -> str:
+    """The prompt file, with the catalogue's range list filled in where it asks for one
+    (judge_v4_ranges, the range-list ablation)."""
+    prompt = system_prompt(version)
+    if RANGES_SLOT in prompt:
+        if not ranges:
+            raise ValueError(f"{version} needs the catalogue's range names")
+        prompt = prompt.replace(RANGES_SLOT, ", ".join(ranges))
+    return prompt
+
+
 def judge(
-    llm: LLMClient, text: str, candidates: pd.DataFrame, version: str = PROMPT_VERSION
+    llm: StructuredLLM,
+    text: str,
+    candidates: pd.DataFrame,
+    version: str = PROMPT_VERSION,
+    ranges: tuple[str, ...] = (),
+    cache_tag: str = "",
 ) -> JudgeDecision:
     scrubbed, _ = scrub(text)
     codes = tuple(str(c) for c in candidates["code"])
@@ -76,10 +93,11 @@ def judge(
     schema = decision_schema_v2(codes) if version == "judge_v2" else decision_schema(codes)
     result = llm.structured(
         purpose="judge",
-        system=system_prompt(version),
+        system=full_system_prompt(version, ranges),
         user=f"Invoice line: {scrubbed!r}\n\nCandidates:\n{listing}",
         schema=schema,
         prompt_version=version,
         max_tokens=2048,  # headroom: Haiku 5.5's adaptive thinking counts toward max_tokens
+        cache_tag=cache_tag,
     )
     return JudgeDecision.model_validate(result.model_dump())

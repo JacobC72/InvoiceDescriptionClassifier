@@ -55,6 +55,8 @@ from resolver.retrieve.hybrid import HybridMatcher
 ROOT = Path(__file__).resolve().parents[3]
 RUNS_DIR = ROOT / "eval" / "runs"
 RESULTS_PATH = ROOT / "docs" / "results.md"
+# Everything from this line on in results.md is written by resolver.eval.ablations.
+ABLATIONS_MARKER = "<!-- ablations: written by resolver.eval.ablations -->"
 
 SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {
     "b0_exact_code": ExactCodeMatcher,
@@ -86,7 +88,7 @@ def load_gold(
 
 
 def outcome(case: Case, threshold: float) -> str:
-    in_top20 = any(r.code in case.gold for r in case.ranked[:20])
+    in_top20 = any(r.code in case.acceptable for r in case.ranked[:20])
     is_assigned = assigned(case, threshold)
     if not case.is_match:
         return "assigned_no_match_line" if is_assigned else "correct_no_match"
@@ -204,16 +206,20 @@ def llm_summary(matcher: Matcher, n_lines: int) -> dict[str, object] | None:
     if llm is None:
         return None
     base = getattr(matcher, "base", None)
+    # A separate judge model (e.g. local) adds its own calls and time; its cost is 0.
+    judge_llm = getattr(matcher, "judge_llm", llm)
+    clients = [llm] if judge_llm is llm else [llm, judge_llm]
+    pipeline_cost = sum(c.pipeline_cost_usd for c in clients)
     return {
-        "model": llm.settings.model,
-        "api_calls": llm.calls,
-        "cache_hits": llm.cache_hits,
+        "model": " + ".join(c.model for c in clients),
+        "api_calls": sum(c.calls for c in clients),
+        "cache_hits": sum(c.cache_hits for c in clients),
         "run_spend_usd": llm.budget.run_spend,
         "total_spend_usd": llm.budget.total_spend(),
-        "pipeline_cost_usd": llm.pipeline_cost_usd,
-        "usd_per_1k_lines": 1000 * llm.pipeline_cost_usd / max(n_lines, 1),
-        "api_latency_s": llm.api_latency_s,
-        "live_api_s": llm.live_api_s,
+        "pipeline_cost_usd": pipeline_cost,
+        "usd_per_1k_lines": 1000 * pipeline_cost / max(n_lines, 1),
+        "api_latency_s": sum(c.api_latency_s for c in clients),
+        "live_api_s": sum(c.live_api_s for c in clients),
         "fallbacks": getattr(matcher, "fallbacks", 0),
         "extract_fallbacks": getattr(base, "fallbacks", None),
         "last_error": getattr(matcher, "last_error", None) or getattr(base, "last_error", None),
@@ -277,6 +283,7 @@ def fmt(value: object, pct: bool = True) -> str:
 
 
 def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> None:
+    """Rewrite docs/results.md's leaderboard; the ablations section (if any) is kept."""
     lines = [
         "# Results",
         "",
@@ -285,24 +292,33 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
         "so read the confidence intervals._",
         "",
         "Dev split. ASSIGN threshold chosen on dev for ≥98% precision. "
-        "Acceptable = labelled product or a labeller's ≈ alternative.",
+        "Top-k counts a hit if the labelled product **or** a labeller's ≈ alternative is "
+        "in the first k (acceptable), for every k.",
         "",
-        "| System | Top-1 (acceptable) | 95% CI | Top-3 | Top-20 | Coverage @98% | "
+        "| System | Top-1 | 95% CI | Top-3 | Top-20 | Coverage @98% | "
         "Precision | NO_MATCH F1 | Altered F1 | ms/line | $ / 1k lines |",
         "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
     ]
+    n_match = 0
     for r in reports:
         d = r["dev"]
         assert isinstance(d, dict)
+        n_match = int(d.get("n_match", 0))
         lines.append(
             f"| `{r['system']}` | {fmt(d['top1_acceptable'])}"
             f" | {fmt(d.get('top1_acceptable_ci95'))}"
-            f" | {fmt(d['top3'])} | {fmt(d['top20'])} | {fmt(d.get('assign_coverage'))}"
+            f" | {fmt(d['top3_acceptable'])} | {fmt(d['top20_acceptable'])}"
+            f" | {fmt(d.get('assign_coverage'))}"
             f" | {fmt(d.get('assign_precision'))} | {fmt(d.get('no_match_f1'))}"
             f" | {fmt(d.get('altered_f1'))} | {fmt(r['ms_per_line'], pct=False)}"
             f" | {float(r.get('usd_per_1k_lines', 0.0)):.3f} |"  # type: ignore[arg-type]
         )
+    per_line = f"about {100 / n_match:.1f} points" if n_match else "a few points"
     lines += [
+        "",
+        "Until 14 Dec 2026 top-3 and top-20 were strict (labelled product only) while top-1",
+        "was acceptable, so top-3 could read below top-1. Strict values are still in each",
+        "run's metrics.json (`top{k}_strict`).",
         "",
         "Coverage = share of all dev lines coded automatically. 0% coverage means the system",
         "never reaches 98% precision on dev at any threshold, so the safe policy assigns nothing",
@@ -320,11 +336,17 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
         "",
         f"`b5_llm_judge` uses the current judge prompt (`{JUDGE_VERSION}`). Rows named",
         "`b5_llm_judge_vN` are other judge prompts on the same extraction, kept for",
-        "comparison. With 93 match lines, one line is about 1.1 points of top-1, and the",
-        "judge's answers vary a little between runs, so treat one-line differences as noise.",
+        f"comparison. With {n_match} match lines, one line is {per_line} of top-1, and the",
+        "judge's answers vary between runs (see Ablations), so treat one-line differences",
+        "as noise.",
         "",
     ]
-    RESULTS_PATH.write_text("\n".join(lines), encoding="utf-8")
+    text = "\n".join(lines)
+    if RESULTS_PATH.exists():
+        old = RESULTS_PATH.read_text(encoding="utf-8")
+        if ABLATIONS_MARKER in old:
+            text += "\n" + old[old.index(ABLATIONS_MARKER) :]
+    RESULTS_PATH.write_text(text, encoding="utf-8")
     print(f"Wrote {RESULTS_PATH}")
 
 
@@ -387,7 +409,7 @@ def main() -> None:
         assert isinstance(d, dict)
         print(
             f"{name:16} dev n={d['n_items']:3}  top1={fmt(d['top1_acceptable'])}  "
-            f"top3={fmt(d['top3'])}  top20={fmt(d['top20'])}  "
+            f"top3={fmt(d['top3_acceptable'])}  top20={fmt(d['top20_acceptable'])}  "
             f"coverage@{args.target:.0%}={fmt(d.get('assign_coverage'))}  "
             f"nm_f1={fmt(d.get('no_match_f1'))}  -> {run_dir.name}"
         )

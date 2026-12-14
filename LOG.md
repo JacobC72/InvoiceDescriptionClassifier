@@ -271,3 +271,37 @@ Tests: 216 passed, 3 xfailed; ruff and mypy clean.
 Decided: a product missing from catalogue v1 is never a label; use the nearest catalogue
 code as unsure and record the gap for catalogue v2.
 Next: phase 4 ablations (top-k metric consistency, local-model judge, judge variance).
+
+## 2026-12-14 Â· Phase 4 ablations
+Did: Top-k is now "acceptable" at every k (labelled code or â‰ˆ), with strict kept in
+metrics.json; b5 top-3 went from 94.8% to 95.8%, so it no longer reads below top-1. The
+leaderboard was re-published from the cache with the paid budget set to $0 (every answer a
+cache hit, so the untagged cache keys are unchanged). Added `cache_tag` to
+`LLMClient.structured()` (re-asks without touching the default answer), `OllamaClient`
+(`resolver.llm.local`: a local model with the same interface, schema-constrained, cached,
+$0), a separate `judge_llm` and `name` on `LLMJudgeMatcher`, prompt `judge_v4_ranges`
+(judge_v4 plus all 310 catalogue range names), and `resolver.eval.ablations`, which
+writes an Ablations section to `docs/results.md` that `run --publish` keeps. Installed
+Ollama and qwen2.5:3b (the user approved). Added httpx as a direct dependency.
+Results (dev):
+- Run-to-run variance, judge_v4 x3 (same extraction): the pick changed on **8 of 155**
+  lines and only the confidence on 18 more. Top-1 95.8 / 94.8 / 93.8; coverage at 98%:
+  51.0 / 52.3 / 51.0.
+- Range list in the prompt (30-line sample, seed 0): top-1 95.2% (same as b5 on those
+  lines); 4 of 30 picks changed; coverage 50% â†’ 30%; NO_MATCH F1 75% â†’ 60%;
+  $0.93 vs $0.62 per 1k lines. Not adopted.
+- Altered flag: rules P 100% / R 60% / F1 75.0%; LLM P 66.7% / R 80% / F1 72.7%; 5
+  altered lines; the flags disagree on 3 match lines. Reported, not tuned.
+- Local judge (qwen2.5:3b, Q4, CPU): a 5-line timing check gave ~126 s/line (only ~0.7 GB
+  RAM was free, so it swapped) and changed 4 of 5 picks vs Haiku. The user chose a 30-line
+  sample. Claude Code stopped both background runs for low memory, so the user will run
+  the local judge overnight.
+Spend: $0.153 this task (variance $0.131, range list $0.022); total $0.486 of $4.
+Problem: the label app held `.venv` open during `uv add httpx`, which half-removed the
+editable install. `uv sync` later failed with "Access is denied" on dist-info licence
+folders. Workaround: `PYTHONPATH=src uv run --no-sync`. Fix in PLAN.md gotchas.
+Tests: 230 passed, 3 xfailed; ruff and mypy clean.
+Decided: top-k is acceptable at every k. The default stays b5 / judge_v4 (the range list
+costs coverage and money for no top-1 gain; altered flags tie within noise).
+Next: the local-judge row (user's overnight run, then publish from the cache), then phase 5
+calibration.

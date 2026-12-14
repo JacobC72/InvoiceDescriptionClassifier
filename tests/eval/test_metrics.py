@@ -13,6 +13,7 @@ from resolver.eval.metrics import (
     no_match_scores,
     point_at,
     precision_coverage_curve,
+    summarise,
     threshold_for_precision,
     topk_recall,
 )
@@ -66,6 +67,16 @@ def test_alternatives_count_as_acceptable_but_not_strict() -> None:
     c = case(["A"], [("B", 0.9)], alternatives=["B"])
     assert topk_recall([c], 1, strict=False) == 1.0
     assert topk_recall([c], 1, strict=True) == 0.0
+
+
+def test_summary_top_k_is_consistent_when_acceptable() -> None:
+    # Top-1 is an ≈ alternative and the labelled code is 2nd: strict top-3 used to read
+    # below acceptable top-1. Acceptable top-k can't fall as k grows.
+    c = case(["A"], [("B", 0.9), ("C", 0.8)], alternatives=["B"])
+    s = summarise([c], threshold=None, ci=False)
+    assert s["top1_acceptable"] == s["top3_acceptable"] == s["top20_acceptable"] == 1.0
+    assert s["top3_strict"] == 0.0
+    assert s["mrr_acceptable"] == 1.0 and s["mrr_strict"] == 0.0
 
 
 def test_point_at_threshold() -> None:

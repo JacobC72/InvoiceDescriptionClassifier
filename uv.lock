@@ -1677,6 +1677,7 @@ source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
     { name = "fastembed" },
+    { name = "httpx" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pydantic" },
@@ -1725,6 +1726,7 @@ requires-dist = [
     { name = "beautifulsoup4", marker = "extra == 'legacy'", specifier = ">=4.12" },
     { name = "fastapi", marker = "extra == 'legacy'", specifier = ">=0.115" },
     { name = "fastembed", specifier = ">=0.9.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "jinja2", marker = "extra == 'legacy'", specifier = ">=3.1" },
     { name = "joblib", marker = "extra == 'legacy'", specifier = ">=1.4" },
     { name = "jupyter", marker = "extra == 'legacy'", specifier = ">=1.1" },
