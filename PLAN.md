@@ -68,6 +68,16 @@ file is the short operational view, and the two are kept consistent.
   list left top-1 unchanged on a 30-line sample but changed 4 picks (vs ~5% run-to-run
   noise), cut coverage from 50% to 30%, and costs 52% more. The rule-based and LLM
   altered flags are within one line of each other on 5 lines: neither replaces the other.
+- **Decision policy: τ_assign = the judge's medium or high; τ_review on the retrieval
+  score** (decided 15 Dec 2026; `resolver.decide.policy.DEFAULT_POLICY`). A medium/high
+  pick is ASSIGN. A low pick is REVIEW. NONE is REVIEW if retrieval's best score ≥
+  0.0328 (exact value in code), otherwise NO_MATCH. Reasons: on dev the judge is wrong on
+  2 of ~240 picks over 3 runs, so its levels don't separate right from wrong and isotonic
+  or temperature scaling would fit nothing. The reliability table with exact bounds is the
+  calibration. "Low" is the judge hedging (~1 line per run, where one error sits). The real
+  loss is NONE on lines that have a code: retrieval separates those (AUC 0.80), and
+  τ_review catches ≥ 80% of the ones a reviewer could fix (code in the top 3). No extra
+  features, because there are no dev errors for them to fix. Evidence: `docs/calibration.md`.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -90,8 +100,11 @@ file is the short operational view, and the two are kept consistent.
       test re-check queues cleared (14 Dec 2026)
 - [x] Phase 4: ablations: consistent top-k, judge variance (8 of 155 picks change across
       3 runs), range list in the prompt, altered flag rules vs LLM (14 Dec 2026)
-- [ ] Phase 4: local-model judge row (qwen2.5:3b, all 155 dev lines; overnight run)
-- [ ] Phase 5: calibration, thresholds, one-time test run
+- [x] Phase 4: local-model judge row (qwen2.5:3b, all 155 dev lines: 84.4% top-1,
+      72 picks changed vs Haiku; 15 Dec 2026)
+- [x] Phase 5: calibration, reliability table, precision–coverage curve, τ_assign and
+      τ_review frozen (15 Dec 2026)
+- [ ] Phase 5: one-time test run and headline result
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
 - [ ] Phase 7: CPU fine-tuning and retraining loop
 - [ ] Phase 8: monitoring, drift test, write-up
@@ -113,44 +126,38 @@ These need a decision (via `/replan` where they change the plan):
    the system return a category-level answer for these instead of NO_MATCH?
 
 ## Next task
-**Local-judge row, then phase 5 calibration.**
-Current default: b5 with judge_v4 on dev (n=155: 96 match, 59 NO_MATCH): 95.8% top-1 /
-95.8% top-3 / 99.0% top-20 (all acceptable), **51.0% coverage at 98% precision**, NO_MATCH
-F1 87.4%, $0.60 per 1k lines, about 4 s/line. The judge's own noise: across 3 runs, 8 of
-155 picks change; top-1 ranges 93.8 to 95.8 and coverage 51.0 to 52.3. See the LOG.md
-entry of 2026-12-14 (ablations).
-1. Local-judge row. The user runs it on a quiet machine (overnight), in their own
-   terminal: `uv run python -m resolver.eval.ablations --only local_judge` (all 155 dev
-   lines, the user's call on 14 Dec 2026: up to ~5 h at ~2 min/line; Ollama must be
-   running). Every answer is cached as it arrives, so a stopped run resumes by re-running
-   the same command. If the log shows fallbacks, re-run it (failed lines aren't cached).
-   Then publish from the cache:
-   `uv run python -m resolver.eval.ablations --publish`. Add one LOG line with its top-1,
-   picks changed vs b5 and ms/line.
-2. Phase 5 (`docs/03_plan.md`): calibrate the b5 score on dev (the judge gives only 3
-   confidence levels plus NONE, so start from a reliability table per level, then decide
-   whether isotonic or extra features are needed, e.g. capping "high" when two suppliers
-   sell the range). Plot the precision–coverage curve; choose τ_assign (≥98% precision)
-   and τ_review. Use the variance runs (`rerun1`, `rerun2` cache tags) to show how far
-   the chosen threshold's coverage moves between runs.
-3. Do **not** run test yet: the one-time test run is its own task, after the threshold is
-   frozen and committed.
+**The one-time test run (phase 5 exit).**
+The policy is frozen (`DEFAULT_POLICY`, see Decisions). On dev it gives ASSIGN coverage
+50.3% / 51.6% / 51.0% across the 3 judge runs. Wrong assigns are 0 / 0 / 1, and the 95%
+precision lower bound is 96.2% / 96.3% / 94.1%. REVIEW gets ~25 lines (11–13 of them
+fixable from the top 3, 11 with no code), 3–4 lines with a code end as NO_MATCH, and
+NO_MATCH F1 is 86.5–87.3%. See `docs/calibration.md`.
+1. Add a test path that applies `DEFAULT_POLICY` unchanged (no threshold fitted on test).
+   Either extend `resolver.eval.calibrate` with `--split test` or add `resolver.eval.final`.
+   It reports aggregates only: ASSIGN coverage and precision (+ exact lower bound), REVIEW
+   size and how much of it is fixable, NO_MATCH F1, top-1/3/20 with bootstrap CIs, $ / 1k
+   lines, ms / line. Write a test for the "no fitting on test" rule first.
+2. Run b5 on the 153 test lines **once** (paid: ~$0.10, ~10 min). Never re-run after
+   looking, and never tune anything on the result.
+3. Publish the headline in the `docs/03_plan.md` phase 5 exit form, next to dev and v1:
+   "X% of door lines coded automatically at ≥ P% precision, Y% to review, Z NO_MATCH F1,
+   £/1k lines". Explain the dev-to-test gap (dev is tuned and label-corrected).
 
 Done when:
-1. The local-judge row is in `docs/results.md` (or LOG.md says why not).
-2. Calibrated scores, the reliability table and the precision–coverage curve exist for dev,
-   with τ_assign and τ_review chosen and recorded in PLAN.md Decisions with reasons.
-3. Coverage at τ_assign is reported with its spread across the 3 judge runs.
-4. `uv run pytest` passes. Budget: $0.10 (calibration should replay the cache at $0).
+1. Test metrics under the frozen policy are in `docs/results.md` (aggregates only), with
+   CIs and the dev numbers beside them.
+2. LOG.md records the test spend and that test was run once.
+3. `uv run pytest` passes. Budget: $0.15.
 
 Gotchas:
 - **The venv is damaged.** The label app held `.venv` open during `uv add httpx`, which
   half-removed the editable install. `uv sync` then failed with "Access is denied" on
   `*.dist-info\licenses` folders, with no venv process running. Everything still imports
-  with `PYTHONPATH=src` and `uv run --no-sync`. Fix first: close the label app, then
+  with `PYTHONPATH="src;."` (the `.` is for `legacy/`, which `resolver.eval.run` imports)
+  and `uv run --no-sync`. Fix first: close the label app, then
   `uv sync`; if it is still denied, reboot, or delete `.venv` and run `uv sync` (the lock
   file rebuilds it).
-- Spend is $0.486 of the $4 cap ($1 per run); the ablations task spent $0.153. The Anthropic
+- Spend is $0.486 of the $4 cap ($1 per run); calibration (15 Dec) replayed at $0. The Anthropic
   Console is ground truth (one ~$0.0004 call from the first paid run isn't in the ledger).
 - Coverage at 98% hangs on single lines, and the judge's own noise moves 8 picks per run.
   Phase 5 must not trust "high" alone; and a threshold change worth less than ~5% of

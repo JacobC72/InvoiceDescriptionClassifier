@@ -217,8 +217,11 @@ Estimates assume one person working part-time. Each phase ends with something de
   stopped at 155 dev / 153 test (decided 13 Dec 2026); proceed with these.
 
 ### Phase 5 — Calibration & decision policy (1–2 days)
-- [ ] Temperature/isotonic calibration of reranker scores on dev.
-- [ ] Precision–coverage curve; choose τ_assign (ASSIGN precision ≥ 98%) and τ_review; reliability diagram.
+- [x] Calibration on dev (15 Dec 2026): a reliability table with exact bounds instead of
+      temperature/isotonic scaling, because the judge has 3 levels and ~no errors on dev
+      (`docs/calibration.md`).
+- [x] Precision–coverage curve; τ_assign (medium or high) and τ_review (retrieval score on
+      NONE) chosen and frozen in `resolver.decide.policy`.
 - [ ] Final **one-time** run on `gold_test`.
 - **Exit:** headline result: "X% of door lines coded automatically at 98% precision (v1: 100%
   at P%), Y% top-3 for review, Z NO_MATCH F1, £/1k lines".

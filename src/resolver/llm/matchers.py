@@ -83,12 +83,21 @@ class LLMJudgeMatcher:
         self.top_n = top_n
         self.fallbacks = 0
         self.last_error: str | None = None
+        self._retrieval: dict[str, float] = {}
 
     def predict_altered(self, text: str) -> bool:
         return self.base.predict_altered(text)
 
+    def retrieval_score(self, text: str) -> float:
+        """Hybrid retrieval score of the best candidate before the judge re-scores it: the
+        decision policy's REVIEW signal when the judge says NONE (0 if nothing retrieved)."""
+        if text not in self._retrieval:
+            self.rank(text)
+        return self._retrieval[text]
+
     def rank(self, text: str, k: int = 20) -> list[Ranked]:
         ranked = self.base.rank(text, k)
+        self._retrieval[text] = ranked[0].score if ranked else 0.0
         if not ranked:
             return ranked
         shortlist = ranked[: self.top_n]

@@ -272,8 +272,8 @@ Decided: a product missing from catalogue v1 is never a label; use the nearest c
 code as unsure and record the gap for catalogue v2.
 Next: phase 4 ablations (top-k metric consistency, local-model judge, judge variance).
 
-## 2026-12-14 Â· Phase 4 ablations
-Did: Top-k is now "acceptable" at every k (labelled code or â‰ˆ), with strict kept in
+## 2026-12-14 · Phase 4 ablations
+Did: Top-k is now "acceptable" at every k (labelled code or ≈), with strict kept in
 metrics.json; b5 top-3 went from 94.8% to 95.8%, so it no longer reads below top-1. The
 leaderboard was re-published from the cache with the paid budget set to $0 (every answer a
 cache hit, so the untagged cache keys are unchanged). Added `cache_tag` to
@@ -288,7 +288,7 @@ Results (dev):
   lines and only the confidence on 18 more. Top-1 95.8 / 94.8 / 93.8; coverage at 98%:
   51.0 / 52.3 / 51.0.
 - Range list in the prompt (30-line sample, seed 0): top-1 95.2% (same as b5 on those
-  lines); 4 of 30 picks changed; coverage 50% â†’ 30%; NO_MATCH F1 75% â†’ 60%;
+  lines); 4 of 30 picks changed; coverage 50% → 30%; NO_MATCH F1 75% → 60%;
   $0.93 vs $0.62 per 1k lines. Not adopted.
 - Altered flag: rules P 100% / R 60% / F1 75.0%; LLM P 66.7% / R 80% / F1 72.7%; 5
   altered lines; the flags disagree on 3 match lines. Reported, not tuned.
@@ -305,3 +305,26 @@ Decided: top-k is acceptable at every k. The default stays b5 / judge_v4 (the ra
 costs coverage and money for no top-1 gain; altered flags tie within noise).
 Next: the local-judge row (user's overnight run, then publish from the cache), then phase 5
 calibration.
+
+## 2026-12-15 · Local-judge row + phase 5 calibration
+Did: The user's overnight local-judge run finished (155 dev lines cached, 0 fallbacks).
+Published from the cache at $0: qwen2.5:3b judge 84.4% top-1 (Haiku 95.8%), 72 of 155
+picks changed, 0% coverage at 98%, ~56 s/line. Phase 5: replayed the 3 cached judge_v4
+runs with a $0 budget. Reliability over 465 answers: high 79/79 right, medium 157/158,
+low 1/2, NONE 226 (49 on lines that have a code). Retrieval's best score separates the NONE
+lines that have a code from true NO_MATCH lines (AUC 0.80), and 13 of 17 have the code in
+the top 3. Added `resolver.decide` (policy: ASSIGN / REVIEW / NO_MATCH; calibration:
+reliability, exact Clopper-Pearson bounds, τ_review choice, outcomes).
+`LLMJudgeMatcher.retrieval_score()` keeps the pre-judge score. Added
+`resolver.eval.calibrate`, which writes `docs/calibration.md` and
+`docs/figures/precision_coverage_dev.png`, and warns if the frozen policy drifts. Tests in
+`tests/decide/`. Under the frozen policy (dev, runs default / rerun1 / rerun2): ASSIGN
+50.3 / 51.6 / 51.0%, wrong 0 / 0 / 1, precision lower bound 96.2 / 96.3 / 94.1%; REVIEW
+~25 lines; 3–4 lines with a code lost to NO_MATCH; NO_MATCH F1 86.5–87.3%. Fixed the
+garbled characters in the 2026-12-14 entry. Also wrote the user an interview briefing
+(Claude Doc, not in the repo).
+Spend: $0 (total still $0.486).
+Tests: 237 passed, 3 xfailed; ruff and mypy clean.
+Decided: τ_assign = medium or high; τ_review = 0.0328 on the retrieval score of NONE lines
+(≥ 80% of fixable lines reviewed); no isotonic, no extra features (reasons in PLAN.md).
+Next: the one-time test run under the frozen policy, and the headline result.
