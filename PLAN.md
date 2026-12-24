@@ -20,7 +20,8 @@ file is the short operational view, and the two are kept consistent.
 - **Catalogue v1 is frozen** for this evaluation so labels and metrics stay comparable.
   Expansion happens as versioned catalogues with before/after numbers.
 - **Evaluation first, with a time split.** Dev (older invoices) is for tuning. Test (newest
-  invoices) is run once, at the end of phase 5.
+  invoices) is run once, at the end of phase 5. *(superseded 2026-12-24: test is a
+  reusable benchmark, see below)*
 - **Test labels are never read for anything but counts.** That covers notes, failures and
   descriptions. Reason: anything learned from test leaks into the design and inflates
   the final number. Dev notes are fair game.
@@ -85,6 +86,20 @@ file is the short operational view, and the two are kept consistent.
   free, deterministic baseline that nothing was tuned against.
 - **£ figures use $1 = £0.80** (24 Dec 2026), a round rate stated next to every £ value.
   Reason: spend is metered in dollars and the project had no fixed rate.
+- **Test is a reusable benchmark, not a one-off** (decided 24 Dec 2026). Any frozen version
+  (catalogue v2, a fine-tuned retriever, a new policy) can be scored on test next to
+  earlier versions, under these rules:
+  (a) the version is frozen on dev before it touches test;
+  (b) test never chooses between candidates: dev picks the version, and test only
+  measures it;
+  (c) aggregates only, as now;
+  (d) every use is logged (date, version, why) in a committed benchmark log, so the number
+  of looks is visible;
+  (e) a change *prompted by* a test result, such as a fix aimed at the 6 wrong test
+  assigns, is also confirmed on a fresh held-out set, because test alone would flatter it.
+  Reason: measuring doesn't use up a test set; acting on what you saw does. Keeping it is
+  what makes versions comparable (the user's point). The phase 5 headline record stays
+  frozen and is never re-run.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -115,6 +130,9 @@ file is the short operational view, and the two are kept consistent.
       automatically at 93.1% precision (6 of 87 wrong; target 98% missed), 12.4% to review,
       NO_MATCH F1 82.7%, £0.46 / 1k lines; top-1 94.8%. In `docs/results.md`.
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
+- [ ] Test benchmark path for frozen versions (`resolver.eval.benchmark` + a committed
+      benchmark log); retire `run --include-test`. Build when the first new version is
+      frozen (catalogue v2 or phase 7).
 - [ ] Phase 7: CPU fine-tuning and retraining loop
 - [ ] Phase 8: monitoring, drift test, write-up
 - [ ] Pre-publication checklist (`docs/03_plan.md` §6)
@@ -133,14 +151,14 @@ These need a decision (via `/replan` where they change the plan):
    Eindhoven at 686 (EINOAKGL27).
 4. **Generic "any FD30" lines** (with or without a vision panel) are too_vague today. Should
    the system return a category-level answer for these instead of NO_MATCH?
-5. **Test is spent.** Any later change (catalogue v2, phase 7 fine-tuning, a stricter
-   τ_assign for the 6 test errors) can't be judged on test again. A fresh held-out set,
-   e.g. invoices dated after the current test split, is needed. When and how big? (Plan
-   change: `/replan`.)
+5. **Fresh held-out set, for changes a test result prompted** (benchmark rule (e)).
+   Candidate: invoices dated after the current test split. When and how big? Not needed
+   until such a change is planned.
 6. **Precision on test (93.1%) is below the 98% target.** Options for the user: accept the
-   result and frame it in the write-up, or plan a precision fix judged on a fresh set
-   (question 5). Analysing the 6 wrong test assigns line by line would mean reading test
-   labels, which the Decisions forbid.
+   result and frame it in the write-up, or plan a precision fix: tuned on dev, benchmarked
+   on test, then confirmed on a fresh set (question 5), because the test result is what
+   prompted it. Analysing the 6 wrong assigns line by line would still mean reading test
+   labels, which stays forbidden.
 
 ## Next task
 **Phase 6, part 1: the resolver as a FastAPI service.**
@@ -177,8 +195,9 @@ Gotchas:
   hold. Ask the user if unsure.
 - Fake LLM for tests: `fake_door_llm` in `tests/llm/test_llm.py`.
 - Never log or commit invoice text: feedback and request logs go in gitignored paths.
-- Test is spent (run once, 24 Dec 2026). Never run anything on the test split again;
-  `resolver.eval.final` refuses to.
+- Test is a reusable benchmark (Decisions, 24 Dec 2026), but this task doesn't touch it.
+  The phase 5 record (`resolver.eval.final`) is frozen and refuses re-runs. Don't use
+  `run --include-test`: it re-fits a threshold and writes test line text to `eval/runs/`.
 - Environment: `uv sync` rebuilds `.venv` (rebuilt 24 Dec after the folder move). The label
   app needs `uv sync --group tools` (Streamlit), as plain `uv sync` removes it. After
   moving the folder, run `uv run pre-commit install` or commits fail with "pre-commit not

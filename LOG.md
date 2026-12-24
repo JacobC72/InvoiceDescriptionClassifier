@@ -353,3 +353,17 @@ Tests: 248 passed, 3 xfailed; ruff and mypy clean.
 Decided: the test result stands as published (no change after seeing test); £ at
 $1 = £0.80.
 Next: phase 6, part 1: the FastAPI service (`/v1/resolve`, `/v1/feedback`, `/healthz`).
+
+## 2026-12-24 · Replan: test set becomes a reusable benchmark
+Did: No code. The user challenged the wrap-up's "test is spent": measuring doesn't use up
+a test set, and keeping it is what lets versions be compared. Impact check: supersedes
+"Test is run once, at the end of phase 5". "Test labels are never read for anything but
+counts" and "the test result stands as published" still hold. No finished work needs
+rework now. `run --include-test` conflicts with the new rules (it re-fits a threshold and
+writes test line text to `eval/runs/`) and is to be retired by the new benchmark-path item.
+The next task (phase 6 part 1) is unchanged apart from one gotcha. Open questions 5 and 6
+rewritten.
+Decided: test is a reusable benchmark for frozen versions: frozen on dev first, never
+used to choose between candidates, aggregates only, every use logged, and a change that a
+test result prompted is also confirmed on a fresh held-out set.
+Next: phase 6, part 1: the FastAPI service (unchanged).
