@@ -145,6 +145,11 @@ file is the short operational view, and the two are kept consistent.
   `gold_split` set and family columns only. Reason: every analysis leaves them out, and
   ~190 unlabelled gold texts were uncached, so resolving them would have pushed the run from
   $0.87 to $0.98 for no use.
+- **Docker bind-mounts `.cache/llm` and `data/feedback`, not named volumes** (24 Dec 2026, the
+  user's call). Reason: the container then shares the spend ledger (so the $4 project cap
+  counts container runs), the LLM cache (known lines cost $0), and writes feedback where
+  phase 7 reads it. A named volume would start with an empty ledger. The compose default is
+  budget 0.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -180,7 +185,9 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 6: batch backfill into DuckDB + analytics notebook (24 Dec 2026): 7,587 rows,
       1,668 door lines resolved (0 fallbacks, $0.880): ASSIGN 58.9%, REVIEW 10.7%, NO_MATCH
       30.4%; assigned doors 74% oak / 20% white by quantity
-- [ ] Phase 6: Docker (multi-stage CPU image, docker-compose, CI builds it)
+- [x] Phase 6: Docker (24 Dec 2026): multi-stage CPU image (1.02 GB), `docker compose up`
+      demo ($0 by default, bind-mounted LLM cache/ledger and feedback), CI job builds the
+      image and runs `scripts/docker_smoke.sh`
 - [ ] Test benchmark path for frozen versions (`resolver.eval.benchmark` + a committed
       benchmark log); retire `run --include-test`. Build when the first new version is
       frozen (catalogue v2 or phase 7).
@@ -229,46 +236,49 @@ These need a decision (via `/replan` where they change the plan):
    when stage 2 adds the family router; no action needed now.
 
 ## Next task
-**Phase 6, part 4: Docker image and compose demo (`docs/03_plan.md` §Phase 6, last item).**
-The service, reviewer page and backfill are done. This task packages the service so
-`docker compose up` gives a working demo, and CI builds the image.
-1. `Dockerfile`: multi-stage, CPU only, uv-based (builder installs locked main deps only, no
-   dev/tools/notebooks groups, no legacy extra); runtime runs
-   `uvicorn resolver.serve.app:app --host 0.0.0.0` as a non-root user, with a `HEALTHCHECK`
-   on `/healthz`.
-2. `docker-compose.yml`: one service, port 8000, `ANTHROPIC_API_KEY` from the environment or
-   `.env` (never baked in), a named volume for `.cache/llm` (LLM cache + spend ledger) and
-   `data/feedback`. Default `RESOLVER_LLM_BUDGET_PER_RUN_USD=0` (rules-only, $0) unless the
-   user sets it, so a demo can't spend by accident.
-3. `.dockerignore`: everything with invoice text stays out of the image: `data/`,
-   `legacy/classifier/data/`, `eval/gold/`, `eval/runs/`, `eval/final/`, `.cache/`, `.env`,
-   `.venv/`, `mlruns/`, notebooks.
-4. CI (`.github/workflows/ci.yml`): build the image and smoke-test it: start the container
-   with budget 0, wait for `/healthz`, POST one synthetic line to `/v1/resolve`, expect 200
-   and the versions block.
+**Phase 7, part 1: design the learning loop and build the training pairs
+(`docs/03_plan.md` §Phase 7).** Phase 6 is done (service, page, backfill, Docker). Phase 7
+fine-tunes a small model on CPU and adds a retrain → gate → promote loop. Several choices
+in it belong to the user, so this part starts with a short design for approval:
+1. Design note (`docs/learning_loop.md`, shown to the user before code):
+   - **What gets fine-tuned and where it plugs in.** A MiniLM bi-encoder for the dense
+     stage of `HybridMatcher` (off by default today, because off-the-shelf embeddings hurt
+     top-1 in phase 3), and/or a cross-encoder reranker before the judge (a better
+     shortlist could also let the judge see fewer candidates, so it costs less).
+   - **Training data, and the leakage question for the user.** Gold dev labels are the
+     only clean labels, but training on them uses up dev as the tuning/eval set. Options:
+     k-fold over dev; train only on weak labels (backfill ASSIGN lines, non-gold) plus
+     reviewer feedback, keeping dev for evaluation; or a mix. Test is never training data
+     (by id and by normalised text).
+   - **Circularity.** Weak labels are the current pipeline's own picks (v1's main flaw was
+     circular labels, `docs/01_current_state.md`). Say how the design measures against
+     that, e.g. gains count only on dev gold, never on weak labels.
+   - **Gate and promotion.** Dev numbers vs the frozen b3/b5 rows. Test only via the
+     benchmark path (Decisions, 24 Dec 2026), so this phase probably builds
+     `resolver.eval.benchmark`.
+   - **Resources.** torch + sentence-transformers on CPU, with 7.6 GB RAM and often
+     < 1 GB free. Measure the install size and the peak RAM of a tiny training run before
+     committing to a model size.
+2. After approval: `resolver.learn.pairs` builds (anchor, positive, hard negative) triples.
+   Hard negatives are same size, different range, from the catalogue. Counts per source
+   are printed; no invoice text is committed (pairs go under `data/`).
 
 Done when:
-1. `docker compose up` serves the reviewer page at `http://localhost:8000/` and `/healthz`
-   answers with the versions (checked by hand, say what ran), at $0.
-2. A check that the built image contains no invoice data (e.g. list the image's files for
-   the ignored paths; none present).
-3. CI builds the image and the smoke test passes (or, if CI can't be run from here, the same
-   commands run locally); `uv run pytest`, ruff and mypy clean.
+1. The user has approved the design note (training-data option, model(s), gate).
+2. The pairs builder exists with tests: no test-gold text in any pair, the dev handling
+   matches the chosen option, hard negatives share the size and differ in range. It has run
+   on the real data (counts only).
+3. A measured CPU training smoke run (a few hundred pairs, peak RAM and minutes reported).
+   `uv run pytest`, ruff and mypy clean. Budget: $0 (no LLM calls planned).
 
 Gotchas:
-- Paths are computed from source-file location (`CATALOGUE_DIR = parents[3] / "catalogue"`,
-  `LLMSettings.cache_dir = ROOT / ".cache" / "llm"`, the static page dir). A normal wheel
-  install into site-packages breaks them. Either copy the repo layout (`src/`, `catalogue/`,
-  `pyproject.toml`, `uv.lock`) and install editable / run from source, or make the roots
-  configurable. Check before choosing.
-- `catalogue/catalogue_v1.csv` and `manifest.json` are tracked and must be in the image; the
-  catalogue sha in `/healthz` should equal `edff9bd2…`.
-- fastembed is a main dependency (dense ablation only) and pulls onnxruntime: check the image
-  size; if large, consider moving it to an optional extra (that's a plan change only if
-  behaviour changes; the default b5 pipeline doesn't use dense retrieval).
-- Is Docker installed on this machine? Check first (`docker version`); if not, ask the user
-  before installing Docker Desktop. RAM is tight (7.6 GB, often < 1 GB free: Claude Code
-  stopped the first backfill run for low memory).
+- RAM is tight (7.6 GB, often < 1 GB free). Claude Code stops background jobs under memory
+  pressure: keep jobs resumable, and use `python -u` for visible progress.
+- Docker: `docker compose up` (port taken? `RESOLVER_PORT=8080 docker compose up`); the
+  user's other project often holds port 8000. `bash scripts/docker_smoke.sh <image>` is
+  CI's check. The image (1.02 GB) carries ~350 MB the service never imports (scipy and
+  scikit-learn, onnxruntime, duckdb). Trimming it would mean optional extras: optional,
+  user's call. Docker Desktop has to be running (the user starts it).
 - One decision per line is `Resolver.resolve` (`resolver.serve.service`); don't re-derive it.
   Fallback lines never ASSIGN (Decisions, 24 Dec 2026).
 - Backfill: `uv run python -u -m resolver.analytics.backfill [--dry-run] [--cap 1.20]` writes

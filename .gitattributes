@@ -1,3 +1,6 @@
 # Hash-pinned data: keep bytes identical on every OS.
 catalogue/*.csv text eol=lf
 catalogue/manifest.json text eol=lf
+# Run inside Linux containers / bash: CRLF would break them.
+*.sh text eol=lf
+Dockerfile text eol=lf

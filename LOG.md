@@ -475,3 +475,28 @@ $1.452 of $4. The notebook ran top to bottom (non-gold, 6,967 lines):
 Tests: 286 passed, 3 xfailed; ruff, ruff format and mypy clean.
 Decided: gold lines aren't sent to the LLM in the backfill (the user's call).
 Next: phase 6, part 4: Docker image and compose demo.
+
+## 2026-12-24 · Phase 6 part 4: Docker image and compose demo
+Did: Added a multi-stage CPU `Dockerfile` (python:3.13-slim, uv 0.10.6, `uv sync --locked
+--no-dev`, project installed editable from /app/src so the paths derived from source
+location resolve under /app; non-root user; HEALTHCHECK on /healthz). `.dockerignore` is an
+allowlist (pyproject, uv.lock, README, src/, the two catalogue files). `docker-compose.yml`:
+port `127.0.0.1:${RESOLVER_PORT:-8000}`, LLM budget 0 by default, and the key passed through.
+Added `scripts/docker_smoke.sh`: the image holds only the expected files, the cache and
+feedback dirs are empty, it runs as non-root, /healthz answers with budget 0, and a synthetic
+line resolves rules-only. Added a `docker` job to CI that builds the image and runs the
+script. Added a README section. The user approved bind mounts (`.cache/llm`,
+`data/feedback`) over named volumes, so the spend ledger and the $4 cap are shared with the
+host.
+Verified: image built, 1.02 GB (the venv is 622 MB; scipy, sklearn, onnxruntime and duckdb
+are ~350 MB the service never imports). Smoke script passed locally. Port 8000 was held by
+the user's other project, so `RESOLVER_PORT` was added and the demo ran on 8080. Page 200,
+/healthz catalogue sha `edff9bd2…`, cap $0. Through the bind mount, 3 backfilled lines came
+back from the shared SQLite cache (no fallback, same answers as the backfill). A synthetic
+feedback record landed on the host and was deleted afterwards. Spend unchanged at $1.452.
+GitHub Actions wasn't run (main is unpushed); CI runs the same build and script.
+Tests: 286 passed, 3 xfailed; ruff, ruff format and mypy clean.
+Decided: bind mounts, not named volumes (the user). CI runs a service smoke test, not the
+eval: the gold set is private, so the eval gate stays local (noted in `docs/03_plan.md`).
+Next: phase 7, part 1: the learning-loop design (training-data option for the user) and
+the pairs builder.

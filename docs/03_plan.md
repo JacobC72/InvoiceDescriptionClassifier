@@ -236,7 +236,9 @@ Estimates assume one person working part-time. Each phase ends with something de
 - [x] Simple UI (adapt the v1 HTML form) showing candidates, confidence, matched attributes.
 - [x] `resolver.analytics.backfill` → DuckDB (`data/backfill.duckdb`) → notebook
       (`notebooks/backfill_analytics.ipynb`) answering the original business questions.
-- [ ] Dockerfile (multi-stage, CPU), docker-compose; CI builds the image and runs the eval smoke test.
+- [x] Dockerfile (multi-stage, CPU), docker-compose; CI builds the image and runs a service
+      smoke test (`scripts/docker_smoke.sh`). The gold set is private (gitignored), so CI
+      can't run the eval itself; the eval gate stays a local step before promotion (phase 7).
 - **Exit:** `docker compose up` → working demo; CI regression gate is active.
 
 ### Phase 7 — Learning loop (CPU fine-tuning) (3–4 days)
