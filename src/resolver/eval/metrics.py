@@ -167,14 +167,14 @@ def altered_scores(cases: Sequence[Case]) -> NoMatchScores | None:
 # ---------- uncertainty ----------
 
 
-def bootstrap_ci(
-    cases: Sequence[Case],
-    metric: Callable[[Sequence[Case]], float],
+def bootstrap_ci[T](
+    cases: Sequence[T],
+    metric: Callable[[Sequence[T]], float],
     n: int = 1000,
     seed: int = 0,
     alpha: float = 0.05,
 ) -> tuple[float, float]:
-    """Percentile bootstrap over gold items."""
+    """Percentile bootstrap over gold items (Cases, or anything wrapping one)."""
     if not cases:
         return (float("nan"), float("nan"))
     rng = np.random.default_rng(seed)
