@@ -150,6 +150,18 @@ file is the short operational view, and the two are kept consistent.
   counts container runs), the LLM cache (known lines cost $0), and writes feedback where
   phase 7 reads it. A named volume would start with an empty ledger. The compose default is
   budget 0.
+- **Phase 7 trains on weak labels plus reviewer feedback; dev only evaluates** (24 Dec 2026,
+  the user approved `docs/learning_loop.md`). Weak labels are backfill ASSIGNs up to 31 Oct
+  2023 (the dev period). Lines that match a gold line, nearly match one (≥ 90%), or match
+  one once sizes are removed are dropped. Reasons: training on dev would use up the only clean
+  tuning set, and later invoices are in the test period. Gains count only on dev gold.
+- **Bi-encoder (MiniLM) first; cross-encoder only if there's room left** (24 Dec 2026). The
+  judge's top 10 already holds the code on 94 of 96 dev lines, so the room is in the
+  rules-only path and a shorter shortlist, not b5.
+- **Promotion gate** (24 Dec 2026), on dev at $0 against b3 without dense: rules-only top-1
+  improves by a one-sided sign test at p ≤ 0.05; b4 top-10 loses at most 1 line (from 94 of
+  96); b4 top-5 doesn't drop (from 91). At most 4 configurations, all reported. "Not
+  promoted" is a valid result.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -195,7 +207,10 @@ file is the short operational view, and the two are kept consistent.
       labour (98% of lines). Non-door-sized "Other" by line count: frames and linings 26%,
       fixings 14%, plates and signage 7%, seals 5%, architrave 5%, external doors 5%;
       door-sized lines (resolved as doors) are 21%
-- [ ] Phase 7: CPU fine-tuning and retraining loop
+- [x] Phase 7: learning-loop design approved, pairs builder (405 examples, 1,215 triples) and
+      CPU smoke run (0.64 min for 299 triples, 1.1 GB peak; 24 Dec 2026)
+- [ ] Phase 7: fine-tune the bi-encoder and put it through the gate
+- [ ] Phase 7: retrain → gate → promote script (manifest, ONNX export for the service)
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
       unless that answer arrives early.
@@ -236,42 +251,31 @@ These need a decision (via `/replan` where they change the plan):
    when stage 2 adds the family router; no action needed now.
 
 ## Next task
-**Phase 7, part 1: design the learning loop and build the training pairs
-(`docs/03_plan.md` §Phase 7).** Phase 6 is done (service, page, backfill, Docker). Phase 7
-fine-tunes a small model on CPU and adds a retrain → gate → promote loop. Several choices
-in it belong to the user, so this part starts with a short design for approval:
-1. Design note (`docs/learning_loop.md`, shown to the user before code):
-   - **What gets fine-tuned and where it plugs in.** A MiniLM bi-encoder for the dense
-     stage of `HybridMatcher` (off by default today, because off-the-shelf embeddings hurt
-     top-1 in phase 3), and/or a cross-encoder reranker before the judge (a better
-     shortlist could also let the judge see fewer candidates, so it costs less).
-   - **Training data, and the leakage question for the user.** Gold dev labels are the
-     only clean labels, but training on them uses up dev as the tuning/eval set. Options:
-     k-fold over dev; train only on weak labels (backfill ASSIGN lines, non-gold) plus
-     reviewer feedback, keeping dev for evaluation; or a mix. Test is never training data
-     (by id and by normalised text).
-   - **Circularity.** Weak labels are the current pipeline's own picks (v1's main flaw was
-     circular labels, `docs/01_current_state.md`). Say how the design measures against
-     that, e.g. gains count only on dev gold, never on weak labels.
-   - **Gate and promotion.** Dev numbers vs the frozen b3/b5 rows. Test only via the
-     benchmark path (Decisions, 24 Dec 2026), so this phase probably builds
-     `resolver.eval.benchmark`.
-   - **Resources.** torch + sentence-transformers on CPU, with 7.6 GB RAM and often
-     < 1 GB free. Measure the install size and the peak RAM of a tiny training run before
-     committing to a model size.
-2. After approval: `resolver.learn.pairs` builds (anchor, positive, hard negative) triples.
-   Hard negatives are same size, different range, from the catalogue. Counts per source
-   are printed; no invoice text is committed (pairs go under `data/`).
+**Phase 7, part 2: fine-tune the bi-encoder and run the gate (`docs/learning_loop.md`).**
+1. Extend `resolver.learn.train` from smoke run to real training: several epochs, a checkpoint
+   per epoch with resume, and a held-out slice of the weak labels (split by wording, so no
+   anchor is on both sides) for choosing epochs and learning rate.
+2. An `Embedder` for a sentence-transformers model, so `HybridMatcher` can use it. Its `name`
+   must include the model's hash: `cached_embeddings` keys catalogue vectors on the name, so
+   two trainings under one name would silently share vectors.
+3. `resolver.learn.gate`: the three gate conditions as a tested function, with paired
+   fixed/broken counts, run on dev at $0 (budget 0, cached extractions).
+4. Score untuned MiniLM as well, so a change of model isn't mistaken for a gain.
 
 Done when:
-1. The user has approved the design note (training-data option, model(s), gate).
-2. The pairs builder exists with tests: no test-gold text in any pair, the dev handling
-   matches the chosen option, hard negatives share the size and differ in range. It has run
-   on the real data (counts only).
-3. A measured CPU training smoke run (a few hundred pairs, peak RAM and minutes reported).
-   `uv run pytest`, ruff and mypy clean. Budget: $0 (no LLM calls planned).
+1. Untuned and fine-tuned MiniLM are both compared with b3 without dense on dev, and every
+   configuration scored (≤ 4) is reported in `docs/learning_loop.md`.
+2. The gate has printed promote or reject, with its reasons. Reject is a valid result.
+3. `uv run pytest`, ruff and mypy clean. Budget: $0. Test isn't touched.
 
 Gotchas:
+- Phase 7: `uv sync --group learn` installs torch (0.8 GB). `uv run python -m
+  resolver.learn.pairs` writes `data/learn/pairs.jsonl`; `uv run --group learn python -u -m
+  resolver.learn.train --limit 300` is the smoke run. Smoke loss fell to 0.11 in 20 steps: the
+  negatives may be easy. If the gate says no, harder ones (same range, other finish or
+  glazing) are the first thing to try.
+- `query_text` leaves "mm" behind from "1981mm". It's frozen retrieval, so it stays; use
+  `size_free_key` to compare wordings.
 - RAM is tight (7.6 GB, often < 1 GB free). Claude Code stops background jobs under memory
   pressure: keep jobs resumable, and use `python -u` for visible progress.
 - Docker: `docker compose up` (port taken? `RESOLVER_PORT=8080 docker compose up`); the

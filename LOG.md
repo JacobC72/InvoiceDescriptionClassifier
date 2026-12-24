@@ -500,3 +500,26 @@ Decided: bind mounts, not named volumes (the user). CI runs a service smoke test
 eval: the gold set is private, so the eval gate stays local (noted in `docs/03_plan.md`).
 Next: phase 7, part 1: the learning-loop design (training-data option for the user) and
 the pairs builder.
+
+## 2026-12-24 · Phase 7 part 1: learning-loop design + training pairs
+Did: Wrote `docs/learning_loop.md` from measured numbers, and the user approved it. Dev lines
+with the code in the top 1 / 5 / 10 (of 96): b3 no-dense 83 / 86 / 90, b3 + dense 74 / 87 / 92,
+b4 86 / 91 / 94. So a better retriever can add about 2 lines to b5 at most; the room is in the
+rules-only path and in a shorter judge shortlist. Added `resolver.learn.pairs` (weak labels +
+feedback → anchor, positive, 3 hard negatives) and `resolver.learn.train` (CPU smoke run), a
+`learn` dependency group (torch, sentence-transformers, psutil) and `tests/learn`.
+Leak found while building: retrieval strips sizes before embedding, so a line that differs from
+a gold line only by its size is the same model input. The near-copy filter let these through
+(58 matching dev, 41 matching test). The tests then showed that `query_text` leaves "mm"
+behind, which hid more of them. Both are now filtered with `size_free_key`.
+Real data (counts): 813 weak lines, 725 unique texts, 505 after the gold filters, 438 after
+the range cap (40), 405 distinct examples over 99 ranges, 1,215 negatives, 0 feedback. A separate
+check found 0 gold wordings among the anchors and 0 negatives with a wrong size or range.
+Smoke run (MiniLM, 299 triples, 20 steps): 0.64 min, peak 1.1 GB working set / 1.7 GB
+committed, loss 0.67 → 0.11. The model was not scored on dev.
+Spend: $0 (total still $1.452). No test labels read; test items were read for text and dates
+only, to exclude them.
+Tests: 294 passed, 3 xfailed; ruff, ruff format and mypy clean.
+Decided: weak labels + feedback for training, dev only evaluates; bi-encoder first; the
+three-condition promotion gate (all in PLAN.md).
+Next: phase 7, part 2: fine-tune the bi-encoder and run the gate.
