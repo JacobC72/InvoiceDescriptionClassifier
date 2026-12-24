@@ -328,3 +328,28 @@ Tests: 237 passed, 3 xfailed; ruff and mypy clean.
 Decided: τ_assign = medium or high; τ_review = 0.0328 on the retrieval score of NONE lines
 (≥ 80% of fixable lines reviewed); no isotonic, no extra features (reasons in PLAN.md).
 Next: the one-time test run under the frozen policy, and the headline result.
+
+## 2026-12-24 · Phase 5 exit: the one-time test run
+Did: The project folder had moved. The GitHub remote was unaffected, and local `main` matched
+GitHub. Rebuilt `.venv` (deleted, `uv sync`), which fixed the damaged-venv gotcha. Added
+matplotlib to the dev group (calibrate imports it; only the legacy extra had it).
+Reinstalled the pre-commit hook, which still pointed at the old folder. Added
+`resolver.eval.final` with tests written first (`tests/eval/test_final.py`): it applies
+`DEFAULT_POLICY` as is, and its source has no threshold search (a test checks). It writes
+aggregates only, with a guard against line text, ids and codes, and refuses a second run
+once `eval/final/test_run.json` (now gitignored) exists. `--dry-run` replays dev at $0;
+it reproduced calibrate's numbers exactly. `--add-v1` adds the v1 baseline ($0).
+`--publish` puts a headline block under the `docs/results.md` title, which
+`run --publish` now keeps. `bootstrap_ci` is generic.
+**Test was run once**: b5, 153 lines, 306 live calls, 0 cache hits, 0 fallbacks, **$0.087**
+(total $0.572 of $4). Test vs dev (default run): ASSIGN 56.9% [49.0, 64.7] vs 50.3%;
+precision 93.1% [87.4, 97.8] (6 of 87 wrong, exact lower bound 86.8%) vs 100% (0 of 78);
+REVIEW 12.4% (19 lines, 8 fixable from the top 3); NO_MATCH F1 82.7% vs 86.5%; top-1/3/20
+94.8 / 95.8 / 97.9% vs 95.8 / 95.8 / 99.0%; $0.569 / 1k lines (£0.46 at $1 = £0.80);
+3.8 s/line; altered F1 83.3% (6 altered lines). v1: 88.2% coded at 52.6% precision (dev
+83.2% at 51.2%). Ranking held on test; the 98% precision target was missed. No test line,
+label or failure was read; only the totals in the record.
+Tests: 248 passed, 3 xfailed; ruff and mypy clean.
+Decided: the test result stands as published (no change after seeing test); £ at
+$1 = £0.80.
+Next: phase 6, part 1: the FastAPI service (`/v1/resolve`, `/v1/feedback`, `/healthz`).

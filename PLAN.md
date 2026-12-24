@@ -78,6 +78,13 @@ file is the short operational view, and the two are kept consistent.
   loss is NONE on lines that have a code: retrieval separates those (AUC 0.80), and
   τ_review catches ≥ 80% of the ones a reviewer could fix (code in the top 3). No extra
   features, because there are no dev errors for them to fix. Evidence: `docs/calibration.md`.
+- **The test result stands as published** (24 Dec 2026). Test was run once
+  (`resolver.eval.final`, record `eval/final/test_run.json`, which refuses a second run).
+  Precision missed the 98% target, and the headline says so. Reason: a number tuned after
+  seeing test is a dev number. The v1 row on test was added afterwards because it's a
+  free, deterministic baseline that nothing was tuned against.
+- **£ figures use $1 = £0.80** (24 Dec 2026), a round rate stated next to every £ value.
+  Reason: spend is metered in dollars and the project had no fixed rate.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -104,7 +111,9 @@ file is the short operational view, and the two are kept consistent.
       72 picks changed vs Haiku; 15 Dec 2026)
 - [x] Phase 5: calibration, reliability table, precision–coverage curve, τ_assign and
       τ_review frozen (15 Dec 2026)
-- [ ] Phase 5: one-time test run and headline result
+- [x] Phase 5: one-time test run and headline result (24 Dec 2026): 56.9% coded
+      automatically at 93.1% precision (6 of 87 wrong; target 98% missed), 12.4% to review,
+      NO_MATCH F1 82.7%, £0.46 / 1k lines; top-1 94.8%. In `docs/results.md`.
 - [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
 - [ ] Phase 7: CPU fine-tuning and retraining loop
 - [ ] Phase 8: monitoring, drift test, write-up
@@ -124,46 +133,60 @@ These need a decision (via `/replan` where they change the plan):
    Eindhoven at 686 (EINOAKGL27).
 4. **Generic "any FD30" lines** (with or without a vision panel) are too_vague today. Should
    the system return a category-level answer for these instead of NO_MATCH?
+5. **Test is spent.** Any later change (catalogue v2, phase 7 fine-tuning, a stricter
+   τ_assign for the 6 test errors) can't be judged on test again. A fresh held-out set,
+   e.g. invoices dated after the current test split, is needed. When and how big? (Plan
+   change: `/replan`.)
+6. **Precision on test (93.1%) is below the 98% target.** Options for the user: accept the
+   result and frame it in the write-up, or plan a precision fix judged on a fresh set
+   (question 5). Analysing the 6 wrong test assigns line by line would mean reading test
+   labels, which the Decisions forbid.
 
 ## Next task
-**The one-time test run (phase 5 exit).**
-The policy is frozen (`DEFAULT_POLICY`, see Decisions). On dev it gives ASSIGN coverage
-50.3% / 51.6% / 51.0% across the 3 judge runs. Wrong assigns are 0 / 0 / 1, and the 95%
-precision lower bound is 96.2% / 96.3% / 94.1%. REVIEW gets ~25 lines (11–13 of them
-fixable from the top 3, 11 with no code), 3–4 lines with a code end as NO_MATCH, and
-NO_MATCH F1 is 86.5–87.3%. See `docs/calibration.md`.
-1. Add a test path that applies `DEFAULT_POLICY` unchanged (no threshold fitted on test).
-   Either extend `resolver.eval.calibrate` with `--split test` or add `resolver.eval.final`.
-   It reports aggregates only: ASSIGN coverage and precision (+ exact lower bound), REVIEW
-   size and how much of it is fixable, NO_MATCH F1, top-1/3/20 with bootstrap CIs, $ / 1k
-   lines, ms / line. Write a test for the "no fitting on test" rule first.
-2. Run b5 on the 153 test lines **once** (paid: ~$0.10, ~10 min). Never re-run after
-   looking, and never tune anything on the result.
-3. Publish the headline in the `docs/03_plan.md` phase 5 exit form, next to dev and v1:
-   "X% of door lines coded automatically at ≥ P% precision, Y% to review, Z NO_MATCH F1,
-   £/1k lines". Explain the dev-to-test gap (dev is tuned and label-corrected).
+**Phase 6, part 1: the resolver as a FastAPI service.**
+Phase 5 is done: the pipeline (b5: LLM extraction → hybrid retrieval → LLM judge) and the
+decision policy (`resolver.decide.policy.DEFAULT_POLICY`) are frozen. This task wraps them
+in an HTTP service. The UI, the DuckDB backfill and Docker are later phase 6 tasks
+(`docs/03_plan.md` §Phase 6).
+1. `POST /v1/resolve`: a batch of invoice lines in. Per line out: decision (ASSIGN /
+   REVIEW / NO_MATCH), the code for ASSIGN, the top 3 candidates with scores for REVIEW,
+   the judge's confidence, the altered flag, and whether the line fell back to rules-only.
+   Every response carries versions: package, catalogue sha256, judge prompt, policy
+   thresholds.
+2. `GET /healthz` and `POST /v1/feedback` (a reviewer's chosen code for a line, appended to
+   a gitignored JSONL for the phase 7 learning loop).
+3. The catalogue and matcher are loaded once at startup. An LLM failure or a spent budget
+   gives a rules-only answer marked `fallback: true`, never a 500.
 
 Done when:
-1. Test metrics under the frozen policy are in `docs/results.md` (aggregates only), with
-   CIs and the dev numbers beside them.
-2. LOG.md records the test spend and that test was run once.
-3. `uv run pytest` passes. Budget: $0.15.
+1. The endpoints work in tests with FastAPI's `TestClient` and a fake LLM (no paid calls).
+   The tests cover each decision branch, a fallback, the versions block, and feedback
+   being written.
+2. `uv run uvicorn ...` starts the service locally and `/healthz` answers (say what you ran).
+3. `uv run pytest` passes; ruff and mypy are clean. Budget: $0 (cached or fake only).
 
 Gotchas:
-- **The venv is damaged.** The label app held `.venv` open during `uv add httpx`, which
-  half-removed the editable install. `uv sync` then failed with "Access is denied" on
-  `*.dist-info\licenses` folders, with no venv process running. Everything still imports
-  with `PYTHONPATH="src;."` (the `.` is for `legacy/`, which `resolver.eval.run` imports)
-  and `uv run --no-sync`. Fix first: close the label app, then
-  `uv sync`; if it is still denied, reboot, or delete `.venv` and run `uv sync` (the lock
-  file rebuilds it).
-- Spend is $0.486 of the $4 cap ($1 per run); calibration (15 Dec) replayed at $0. The Anthropic
+- How to make one decision: `LLMJudgeMatcher.rank(text)`, then
+  `DEFAULT_POLICY.decide(judge_score, matcher.retrieval_score(text))`, where judge_score is
+  the top result's score. `resolver.eval.final.score_lines` and
+  `resolver.decide.calibration.Scored` show the pattern; reuse them, don't copy them.
+- FastAPI is only in the `legacy` extra. Add it (and uvicorn) with `uv add`; close the label
+  app first (it held `.venv` open once and broke an install).
+- The LLM budget guard counts per `LLMClient` ("per run"). A long-running service needs a
+  decision on what a run is (per process? per day?), and the $4 project cap must still
+  hold. Ask the user if unsure.
+- Fake LLM for tests: `fake_door_llm` in `tests/llm/test_llm.py`.
+- Never log or commit invoice text: feedback and request logs go in gitignored paths.
+- Test is spent (run once, 24 Dec 2026). Never run anything on the test split again;
+  `resolver.eval.final` refuses to.
+- Environment: `uv sync` rebuilds `.venv` (rebuilt 24 Dec after the folder move). The label
+  app needs `uv sync --group tools` (Streamlit), as plain `uv sync` removes it. After
+  moving the folder, run `uv run pre-commit install` or commits fail with "pre-commit not
+  found".
+- Spend is $0.572 of the $4 cap ($1 per run). The test run cost $0.087. The Anthropic
   Console is ground truth (one ~$0.0004 call from the first paid run isn't in the ledger).
-- Coverage at 98% hangs on single lines, and the judge's own noise moves 8 picks per run.
-  Phase 5 must not trust "high" alone; and a threshold change worth less than ~5% of
-  lines is noise.
-- 0 errors in 79 assigned dev lines means precision is about 96% or better, not "100%".
-  Dev is optimistic: the prompt was tuned on dev and labels were fixed where it disagreed.
+- Judge noise: the pick changes on 8 of 155 dev lines between runs, so a difference worth
+  less than ~5% of lines is noise.
 - Cache tags: `LLMJudgeMatcher(cache_tag=...)` re-asks the judge without touching the
   default answers. `rerun1` and `rerun2` exist for judge_v4 on all dev lines.
 - The local judge (qwen2.5:3b, Ollama) needs ~2.2 GB free RAM. With ~0.7 GB free it swapped

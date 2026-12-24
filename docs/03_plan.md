@@ -222,7 +222,9 @@ Estimates assume one person working part-time. Each phase ends with something de
       (`docs/calibration.md`).
 - [x] Precision–coverage curve; τ_assign (medium or high) and τ_review (retrieval score on
       NONE) chosen and frozen in `resolver.decide.policy`.
-- [ ] Final **one-time** run on `gold_test`.
+- [x] Final **one-time** run on `gold_test` (24 Dec 2026, `resolver.eval.final`): 56.9%
+      coded automatically at 93.1% precision (98% target missed), 12.4% to review, NO_MATCH
+      F1 82.7%, £0.46 / 1k lines; v1 coded 88.2% at 52.6%. See `docs/results.md`.
 - **Exit:** headline result: "X% of door lines coded automatically at 98% precision (v1: 100%
   at P%), Y% top-3 for review, Z NO_MATCH F1, £/1k lines".
 
