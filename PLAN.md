@@ -10,8 +10,9 @@ checklist passes.
 2026). The product exists to cut the time spent chasing up product codes. Doors are stage 1,
 because that's where the catalogue and the v1 work were. Later stages cover every other
 family: ironmongery (locks, handles, hinges), door-adjacent products in "Other" (frames,
-linings, architraves, glass, paint…), fittings, and charges such as delivery. Each needs its
-own catalogue, attributes and calibration, with a router deciding the family first; the
+linings, architraves, glass, paint…), and charges (delivery, fitting), which are only
+identified as charges and get no code. Each product family needs its own catalogue,
+attributes and calibration, with a router deciding the family first; the
 pipeline shape (parse → retrieve against a catalogue → judge → calibrated decision) carries
 over. Stage order: by number of lines (see Decisions).
 
@@ -131,6 +132,11 @@ file is the short operational view, and the two are kept consistent.
   By v1 category (unverified): Lock 25.0% of lines, Other 18.5%, Handle 14.9%, Hinge 9.0%,
   Fitting 5.0%, Delivery 2.5% (Internal Door 25.1%). So ironmongery (49% of lines, 16% of
   revenue) is the likely stage 2, then "Other". The family inventory confirms the order.
+- **Delivery and fitting charges get no code** (24 Dec 2026, the user's call). It's enough to
+  identify that a line is a delivery charge or a fitting charge: a family-level answer, with
+  no catalogue and no code. Reason: these are services, not stock, so there's no code to chase.
+  The family inventory should check that v1 "Fitting" really is fitting charges, and not
+  hardware fittings filed under that name.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -202,9 +208,8 @@ These need a decision (via `/replan` where they change the plan):
 7. **Suppliers and codes per family.** For each non-door family, which suppliers are on the
    invoices, and do they publish product codes? The user will ask someone. Without public
    codes, a family may only get family-level answers or synthetic keys (as Deanta doors did).
-8. **Charges.** Do delivery and (probably) fitting lines need codes, a fixed service code,
-   or none? "Fitting" is 12% of revenue from 5% of lines, which suggests labour; unconfirmed.
-   (The other half of this question, stage order, is settled: by lines.)
+8. ~~Charges~~: resolved 24 Dec 2026, delivery and fitting are identified as charges, with
+   no code (see Decisions). Stage order is also settled: by lines.
 
 ## Next task
 **Phase 6, part 3: batch backfill of historical invoices into DuckDB.**

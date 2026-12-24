@@ -436,3 +436,10 @@ ironmongery is likely next. `v1_category` is a weak label. The backfill writes e
 the extraction's is_door/external as a second opinion. Open questions 7 (suppliers and
 codes per family; the user will ask someone) and 8 (do charges need codes?).
 Next: phase 6, part 3: the backfill (scope and cost approved).
+
+## 2026-12-24 · Replan: delivery and fitting charges get no code
+Did: No code. The user settled open question 8.
+Decided: delivery and fitting lines only need identifying as a delivery charge or a fitting
+charge, with no code and no catalogue. The family inventory checks that v1 "Fitting" is
+really fitting charges.
+Next: phase 6, part 3: the backfill, in a fresh session.
