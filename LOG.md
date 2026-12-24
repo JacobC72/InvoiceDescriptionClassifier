@@ -443,3 +443,35 @@ Decided: delivery and fitting lines only need identifying as a delivery charge o
 charge, with no code and no catalogue. The family inventory checks that v1 "Fitting" is
 really fitting charges.
 Next: phase 6, part 3: the backfill, in a fresh session.
+
+## 2026-12-24 · Phase 6 part 3: DuckDB backfill + analytics notebook
+Did: `LLMExtractMatcher` keeps each text's extraction (cleared by `forget`), and `LineResult`
+gains `is_door` / `external` (null on fallback; no prompt change). Added
+`LLMClient.is_cached` and `extract_is_cached` (exact dry-run estimates), and
+`load_lines` / `door_line_mask` in `resolver.gold.sample` (`load_population` unchanged).
+Added `resolver.analytics.backfill`, which writes one DuckDB row per line to
+`data/backfill.duckdb`. Door lines get the decision, code, attributes, flags and versions
+from `Resolver.resolve`. Repeated texts are resolved once. It resumes: stored rows are
+skipped and fallback rows re-tried. Added `resolver.analytics.families` (keyword groups) and
+`notebooks/backfill_analytics.ipynb`. Added duckdb (main) and a `notebooks` group. Tests:
+`tests/analytics/test_backfill.py` (scripted fake LLM: door/non-door rows, resume, fallback
+then fill, gold marked and not resolved, keyword groups, notebooks have no outputs).
+Dry run: 7,587 lines, 2,288 door lines, 2,006 unique, 1,508 not gold, as planned, but
+1,725 texts uncached ($0.98), because ~190 unlabelled gold texts were never run. The user
+chose to skip gold lines, which gave $0.87 for 1,524 texts. Run: Claude Code stopped it for
+low memory after 486 texts ($0.280; stdout was buffered, so no log). It resumed with
+`python -u` and finished 1,038 texts ($0.600). **Total $0.880, 0 fallbacks**; project total
+$1.452 of $4. The notebook ran top to bottom (non-gold, 6,967 lines):
+- Family inventory by lines: Lock 27.2%, Internal Door 20.0%, Other 18.6%, Handle 16.2%,
+  Hinge 9.8%, Fitting 5.5%, Delivery 2.7%. Revenue: Internal Door 41.0%, Other 24.0%, Fitting
+  14.7%. "Fitting" is 98.4% labour. Non-door-sized "Other": frames and linings 26%, fixings
+  14%, plates 7%, seals 5%, architrave 5%, external doors 5%, unmatched 4%.
+- Doors (1,668 lines): ASSIGN 58.9%, REVIEW 10.7%, NO_MATCH 30.4% (door-sized "Other" is 57%
+  NO_MATCH). Assigned doors by quantity: oak 73.9%, white 20.0%, other 6.1%, steady across
+  2021–24. Deanta 56.5%, LPD 40.0%, XL 3.6%. Ely 25.8% of assigned lines. 1981 x 762 is the
+  top size (1,098 doors). 33 altered.
+- Extraction vs v1: 77 external and 55 not a door; 40 and 31 of them filed as "Internal
+  Door". Only 1 of these 132 assigned.
+Tests: 286 passed, 3 xfailed; ruff, ruff format and mypy clean.
+Decided: gold lines aren't sent to the LLM in the backfill (the user's call).
+Next: phase 6, part 4: Docker image and compose demo.

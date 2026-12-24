@@ -131,12 +131,20 @@ file is the short operational view, and the two are kept consistent.
   call). Reason: the product's value is time saved chasing codes, which scales with lines.
   By v1 category (unverified): Lock 25.0% of lines, Other 18.5%, Handle 14.9%, Hinge 9.0%,
   Fitting 5.0%, Delivery 2.5% (Internal Door 25.1%). So ironmongery (49% of lines, 16% of
-  revenue) is the likely stage 2, then "Other". The family inventory confirms the order.
+  revenue) is the likely stage 2, then "Other". The family inventory confirms the order
+  (24 Dec, gold lines left out: Lock 27.2%, Internal Door 20.0%, Other 18.6%, Handle 16.2%,
+  Hinge 9.8%, Fitting 5.5%, Delivery 2.7%; ironmongery 53% of lines).
 - **Delivery and fitting charges get no code** (24 Dec 2026, the user's call). It's enough to
   identify that a line is a delivery charge or a fitting charge: a family-level answer, with
   no catalogue and no code. Reason: these are services, not stock, so there's no code to chase.
   The family inventory should check that v1 "Fitting" really is fitting charges, and not
-  hardware fittings filed under that name.
+  hardware fittings filed under that name. *(Checked 24 Dec: 375 of 381 non-gold "Fitting"
+  lines are labour by keyword, 99% of its revenue.)*
+- **The backfill doesn't send gold lines to the LLM** (24 Dec 2026, the user's call). Gold
+  lines (normalised text of any gold dev/test item, labelled or not) get a row with
+  `gold_split` set and family columns only. Reason: every analysis leaves them out, and
+  ~190 unlabelled gold texts were uncached, so resolving them would have pushed the run from
+  $0.87 to $0.98 for no use.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -169,13 +177,17 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 6: FastAPI service (`resolver.serve`: `/v1/resolve`, `/v1/feedback`, `/healthz`;
       24 Dec 2026)
 - [x] Phase 6: reviewer page (`GET /`, `resolver/serve/static/`; 24 Dec 2026)
-- [ ] Phase 6: batch backfill (DuckDB), Docker
+- [x] Phase 6: batch backfill into DuckDB + analytics notebook (24 Dec 2026): 7,587 rows,
+      1,668 door lines resolved (0 fallbacks, $0.880): ASSIGN 58.9%, REVIEW 10.7%, NO_MATCH
+      30.4%; assigned doors 74% oak / 20% white by quantity
+- [ ] Phase 6: Docker (multi-stage CPU image, docker-compose, CI builds it)
 - [ ] Test benchmark path for frozen versions (`resolver.eval.benchmark` + a committed
       benchmark log); retire `run --include-test`. Build when the first new version is
       frozen (catalogue v2 or phase 7).
-- [ ] Product family inventory ($0): lines and revenue per family, and what "Other" and
-      "Fitting" actually contain (keyword groups, counts only). Output of the backfill
-      notebook.
+- [x] Product family inventory ($0; backfill notebook, 24 Dec 2026). "Fitting" is fitting
+      labour (98% of lines). Non-door-sized "Other" by line count: frames and linings 26%,
+      fixings 14%, plates and signage 7%, seals 5%, architrave 5%, external doors 5%;
+      door-sized lines (resolved as doors) are 21%
 - [ ] Phase 7: CPU fine-tuning and retraining loop
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
@@ -210,59 +222,63 @@ These need a decision (via `/replan` where they change the plan):
    codes, a family may only get family-level answers or synthetic keys (as Deanta doors did).
 8. ~~Charges~~: resolved 24 Dec 2026, delivery and fitting are identified as charges, with
    no code (see Decisions). Stage order is also settled: by lines.
+9. **Door lines the extraction calls external or not a door** (backfill, non-gold): 77
+   external and 55 not a door of 1,668. 40 of the external ones and 31 of the non-doors are
+   filed as v1 "Internal Door". Almost all of them end up NO_MATCH or REVIEW (1 assigned), so
+   the policy already holds them back. Worth using `is_door`/`external` as a router signal
+   when stage 2 adds the family router; no action needed now.
 
 ## Next task
-**Phase 6, part 3: batch backfill of historical invoices into DuckDB.**
-The service and reviewer page are done (`uv run uvicorn resolver.serve.app:app`, page at
-`/`, API at `/docs`). This task is the batch path (`docs/03_plan.md` §Phase 6; the "white vs
-oak" analytics in `docs/02_research_and_approaches.md`): store an answer for every historical
-invoice line, for analysis and for the family inventory that orders the later stages.
-1. Scope and cost (approved by the user 24 Dec 2026): the invoice lines are
-   `legacy/classifier/data/raw/final_labeled.csv` (7,587 lines; dates in
-   `raw_customer_invoices.csv`; both gitignored). **Every line** gets a row with
-   `v1_category` (unverified, see Decisions). **The LLM resolver runs on door lines only**:
-   "Internal Door", or "Other" with a door size (`resolver.gold.sample.load_population`).
-   That's 2,288 lines, 2,006 unique texts, 1,508 not in the gold set. Estimate **$0.86** at
-   $0.569/1k unique lines; run with a per-run cap of **$1.20** (total would be ~$1.43 of $4).
-   Non-door lines get family only (no LLM, $0). If the count or estimate comes out
-   materially different, stop and ask again.
-2. `analytics/backfill.py` (or `resolver.analytics.backfill`): one DuckDB row per line with
-   `v1_category` and the invoice date. Door lines add, from `Resolver.resolve` (no HTTP
-   needed): decision, code, catalogue attributes (supplier, range, colour, finish, size),
-   altered and fallback flags, the versions, and the LLM extraction's `is_door` and
-   `external`. Those two are a second opinion on the category: disagreements show external
-   doors and non-doors filed as "Internal Door". Resumable: rows already present are
-   skipped, and the LLM cache makes a re-run free. Gold dev/test items are marked and kept
-   out of every analysis, so test labels are never read.
-3. A notebook (outputs cleared before commit, counts only, no invoice text):
-   - the family inventory: lines and revenue per `v1_category`, and a keyword-group
-     breakdown of what "Other" and "Fitting" contain (feeds Status "Product family
-     inventory" and open questions 7–8);
-   - door analytics from the resolved codes, e.g. white vs oak, supplier and range mix,
-     NO_MATCH share;
-   - how many door lines the extraction calls external or not a door.
+**Phase 6, part 4: Docker image and compose demo (`docs/03_plan.md` §Phase 6, last item).**
+The service, reviewer page and backfill are done. This task packages the service so
+`docker compose up` gives a working demo, and CI builds the image.
+1. `Dockerfile`: multi-stage, CPU only, uv-based (builder installs locked main deps only, no
+   dev/tools/notebooks groups, no legacy extra); runtime runs
+   `uvicorn resolver.serve.app:app --host 0.0.0.0` as a non-root user, with a `HEALTHCHECK`
+   on `/healthz`.
+2. `docker-compose.yml`: one service, port 8000, `ANTHROPIC_API_KEY` from the environment or
+   `.env` (never baked in), a named volume for `.cache/llm` (LLM cache + spend ledger) and
+   `data/feedback`. Default `RESOLVER_LLM_BUDGET_PER_RUN_USD=0` (rules-only, $0) unless the
+   user sets it, so a demo can't spend by accident.
+3. `.dockerignore`: everything with invoice text stays out of the image: `data/`,
+   `legacy/classifier/data/`, `eval/gold/`, `eval/runs/`, `eval/final/`, `.cache/`, `.env`,
+   `.venv/`, `mlruns/`, notebooks.
+4. CI (`.github/workflows/ci.yml`): build the image and smoke-test it: start the container
+   with budget 0, wait for `/healthz`, POST one synthetic line to `/v1/resolve`, expect 200
+   and the versions block.
 
 Done when:
-1. Tests with the scripted fake LLM (`tests/serve/test_app.py`) cover the backfill on a few
-   synthetic lines: door and non-door rows written, resume skips done lines, fallback lines
-   recorded as such, gold items marked.
-2. The backfill has run (say the line counts, spend and fallbacks), and the notebook runs top
-   to bottom on the DuckDB file.
-3. `uv run pytest` passes; ruff and mypy are clean. Budget: ≤ $1.20 for the run.
+1. `docker compose up` serves the reviewer page at `http://localhost:8000/` and `/healthz`
+   answers with the versions (checked by hand, say what ran), at $0.
+2. A check that the built image contains no invoice data (e.g. list the image's files for
+   the ignored paths; none present).
+3. CI builds the image and the smoke test passes (or, if CI can't be run from here, the same
+   commands run locally); `uv run pytest`, ruff and mypy clean.
 
 Gotchas:
+- Paths are computed from source-file location (`CATALOGUE_DIR = parents[3] / "catalogue"`,
+  `LLMSettings.cache_dir = ROOT / ".cache" / "llm"`, the static page dir). A normal wheel
+  install into site-packages breaks them. Either copy the repo layout (`src/`, `catalogue/`,
+  `pyproject.toml`, `uv.lock`) and install editable / run from source, or make the roots
+  configurable. Check before choosing.
+- `catalogue/catalogue_v1.csv` and `manifest.json` are tracked and must be in the image; the
+  catalogue sha in `/healthz` should equal `edff9bd2…`.
+- fastembed is a main dependency (dense ablation only) and pulls onnxruntime: check the image
+  size; if large, consider moving it to an optional extra (that's a plan change only if
+  behaviour changes; the default b5 pipeline doesn't use dense retrieval).
+- Is Docker installed on this machine? Check first (`docker version`); if not, ask the user
+  before installing Docker Desktop. RAM is tight (7.6 GB, often < 1 GB free: Claude Code
+  stopped the first backfill run for low memory).
 - One decision per line is `Resolver.resolve` (`resolver.serve.service`); don't re-derive it.
   Fallback lines never ASSIGN (Decisions, 24 Dec 2026).
-- DuckDB isn't a dependency yet: `uv add duckdb` (close the label app first).
-- `Resolver.resolve` doesn't expose the extraction's `is_door` / `external` yet:
-  `LLMExtractMatcher.rank` merges the extraction and keeps only the altered flag. Keep the
-  extraction per text (as `_altered` is kept, and cleared by `forget`) and add the fields to
-  `LineResult`, with `null` on fallback. No prompt change, so cached answers still apply.
-- Nothing with invoice text is committed: the DuckDB file goes under `data/` (gitignored);
-  notebook outputs are cleared; the PII guard runs in pre-commit.
-- The per-run LLM cap is per `LLMClient`: the backfill gets its own client and a cap set for
-  this run (`LLMSettings(budget_per_run_usd=...)`). A line that falls back mid-run (budget
-  spent) is stored with `fallback = true`; re-running after raising the cap fills only those.
+- Backfill: `uv run python -u -m resolver.analytics.backfill [--dry-run] [--cap 1.20]` writes
+  `data/backfill.duckdb` (gitignored). It's resumable and re-tries fallback rows. Use `-u`
+  in the background, or progress lines are buffered. The notebook runs with
+  `uv run --group notebooks jupyter nbconvert --to notebook --execute
+  notebooks/backfill_analytics.ipynb --output-dir <scratch>`; never commit outputs (a test
+  checks). DuckDB allows one writer: don't open the file while the backfill runs.
+- Nothing with invoice text is committed: DuckDB under `data/`; notebook outputs cleared; the
+  PII guard runs in pre-commit.
 - The reviewer page is served from `src/resolver/serve/static/` and builds the DOM with
   `textContent` only (a test bans innerHTML and similar). Browser-checked on 24 Dec with
   the server run at `RESOLVER_LLM_BUDGET_PER_RUN_USD=0` (rules-only, $0).
@@ -275,7 +291,8 @@ Gotchas:
   app needs `uv sync --group tools` (Streamlit), as plain `uv sync` removes it. After
   moving the folder, run `uv run pre-commit install` or commits fail with "pre-commit not
   found".
-- Spend is $0.572 of the $4 cap ($1 per run). The test run cost $0.087. The Anthropic
+- Spend is $1.452 of the $4 cap ($1 per run by default). The backfill cost $0.880, the test
+  run $0.087. The Anthropic
   Console is ground truth (one ~$0.0004 call from the first paid run isn't in the ledger).
 - Judge noise: the pick changes on 8 of 155 dev lines between runs, so a difference worth
   less than ~5% of lines is noise.
