@@ -52,6 +52,15 @@ class LineResult(BaseModel):
     )
     altered: bool
     fallback: bool = Field(description="An LLM stage failed, so part of the answer is rules-only.")
+    is_door: bool | None = Field(
+        default=None,
+        description="The LLM extraction's view: the line sells a door. Null on "
+        "extraction fallback.",
+    )
+    external: bool | None = Field(
+        default=None,
+        description="The LLM extraction's view: an external door. Null on extraction fallback.",
+    )
 
 
 class ResolveResponse(BaseModel):

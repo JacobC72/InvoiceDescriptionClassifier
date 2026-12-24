@@ -81,6 +81,7 @@ class Resolver:
                 ranked = m.rank(text, k=20)
                 retrieval = m.retrieval_score(text)
                 altered = m.predict_altered(text)
+                extraction = m.base.predict_extraction(text)
             finally:
                 m.forget(text)
             judge_failed = m.fallbacks > judge_fails
@@ -104,4 +105,6 @@ class Resolver:
             judge_confidence=cast(Confidence, level_of(judge_score)) if judge_ran else None,
             altered=altered,
             fallback=fallback,
+            is_door=extraction.is_door if extraction else None,
+            external=extraction.external if extraction else None,
         )

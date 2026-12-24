@@ -98,6 +98,33 @@ class LLMClient:
     def model(self) -> str:
         return self.settings.model
 
+    def _key(
+        self,
+        system: str,
+        user: str,
+        schema: type[BaseModel],
+        prompt_version: str,
+        max_tokens: int,
+        cache_tag: str,
+    ) -> str:
+        parts = [self.settings.model, prompt_version, system, user]
+        parts += [str(schema.model_json_schema()), str(max_tokens)]
+        return cache_key(*parts, cache_tag) if cache_tag else cache_key(*parts)
+
+    def is_cached(
+        self,
+        *,
+        system: str,
+        user: str,
+        schema: type[BaseModel],
+        prompt_version: str,
+        max_tokens: int = 1024,
+        cache_tag: str = "",
+    ) -> bool:
+        """Would structured() with these arguments be answered from the disk cache ($0)?"""
+        key = self._key(system, user, schema, prompt_version, max_tokens, cache_tag)
+        return self.cache.get(key) is not None
+
     def structured[T: BaseModel](
         self,
         *,
@@ -112,9 +139,7 @@ class LLMClient:
         """cache_tag only changes the cache key, never the request: a new tag asks the same
         question again (e.g. to measure run-to-run variance) and caches that answer apart."""
         model = self.settings.model
-        parts = [model, prompt_version, system, user, str(schema.model_json_schema())]
-        parts.append(str(max_tokens))
-        key = cache_key(*parts, cache_tag) if cache_tag else cache_key(*parts)
+        key = self._key(system, user, schema, prompt_version, max_tokens, cache_tag)
         if (hit := self.cache.get(key)) is not None:
             self.cache_hits += 1
             self.pipeline_cost_usd += hit.cost_usd

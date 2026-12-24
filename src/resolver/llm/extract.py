@@ -51,15 +51,33 @@ def system_prompt(range_vocabulary: tuple[str, ...]) -> str:
     return template.replace("{range_vocabulary}", ", ".join(range_vocabulary))
 
 
-def extract(llm: LLMClient, text: str, range_vocabulary: tuple[str, ...]) -> DoorExtraction:
+MAX_TOKENS = 2048  # headroom: Haiku 5.5's adaptive thinking counts toward max_tokens
+
+
+def _user(text: str) -> str:
     scrubbed, _ = scrub(text)
+    return f"Line: {scrubbed!r}"
+
+
+def extract(llm: LLMClient, text: str, range_vocabulary: tuple[str, ...]) -> DoorExtraction:
     return llm.structured(
         purpose="extract",
         system=system_prompt(range_vocabulary),
-        user=f"Line: {scrubbed!r}",
+        user=_user(text),
         schema=DoorExtraction,
         prompt_version=PROMPT_VERSION,
-        max_tokens=2048,  # headroom: Haiku 5.5's adaptive thinking counts toward max_tokens
+        max_tokens=MAX_TOKENS,
+    )
+
+
+def extract_is_cached(llm: LLMClient, text: str, range_vocabulary: tuple[str, ...]) -> bool:
+    """Is this line's extraction already in the disk cache (so it costs $0)?"""
+    return llm.is_cached(
+        system=system_prompt(range_vocabulary),
+        user=_user(text),
+        schema=DoorExtraction,
+        prompt_version=PROMPT_VERSION,
+        max_tokens=MAX_TOKENS,
     )
 
 

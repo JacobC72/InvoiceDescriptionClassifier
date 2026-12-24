@@ -102,6 +102,7 @@ def test_high_and_medium_picks_are_assigned(client: TestClient) -> None:
     assert not high["fallback"] and not medium["fallback"]
     assert [high["id"], medium["id"]] == ["L0", "L1"]
     assert high["title"] and "Mexicano" in high["title"]
+    assert high["is_door"] is True and high["external"] is False  # the extraction's view
 
 
 def test_low_pick_goes_to_review_with_the_pick_first(client: TestClient) -> None:
@@ -129,6 +130,7 @@ def test_spent_budget_gives_rules_only_answers_never_assign(broke_client: TestCl
     exact, door = resolve(broke_client, EXACT_CODE, HIGH)
     for r in (exact, door):
         assert r["fallback"] and r["judge_confidence"] is None and r["decision"] != "ASSIGN"
+        assert r["is_door"] is None and r["external"] is None
     # No judge: retrieval alone decides. An exact code (1.0) is worth a look, a door line
     # (~0.028, below tau_review) is not.
     assert exact["decision"] == "REVIEW" and exact["candidates"][0]["code"] == "PFOMEX24"
@@ -156,6 +158,7 @@ def test_every_response_carries_the_versions(client: TestClient) -> None:
 def test_service_forgets_lines_after_answering(client: TestClient, resolver: Resolver) -> None:
     resolve(client, HIGH, LOW, NOT_A_DOOR)
     assert not resolver.matcher._retrieval and not resolver.matcher.base._altered
+    assert not resolver.matcher.base._extraction
 
 
 def test_feedback_is_appended_with_versions(client: TestClient, tmp_path: Path) -> None:

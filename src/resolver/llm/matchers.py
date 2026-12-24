@@ -13,7 +13,7 @@ import pandas as pd
 from resolver.eval.types import Ranked
 from resolver.llm.budget import BudgetExceededError
 from resolver.llm.client import LLMClient, LLMError, StructuredLLM
-from resolver.llm.extract import extract, merge
+from resolver.llm.extract import DoorExtraction, extract, merge
 from resolver.llm.judge import NONE, judge
 from resolver.llm.judge import PROMPT_VERSION as JUDGE_VERSION
 from resolver.normalise.parse import parse_line
@@ -36,16 +36,26 @@ class LLMExtractMatcher:
         self.fallbacks = 0
         self.last_error: str | None = None
         self._altered: dict[str, bool] = {}
+        self._extraction: dict[str, DoorExtraction | None] = {}
 
     def rank(self, text: str, k: int = 20) -> list[Ranked]:
         parsed = parse_line(text)
+        extraction: DoorExtraction | None = None
         try:
-            parsed = merge(parsed, extract(self.llm, text, self.vocabulary))
+            extraction = extract(self.llm, text, self.vocabulary)
+            parsed = merge(parsed, extraction)
         except LLM_FAILURES as e:
             self.fallbacks += 1
             self.last_error = f"{type(e).__name__}: {e}"
         self._altered[text] = parsed.sizes.altered
+        self._extraction[text] = extraction
         return self.hybrid.rank_parsed(parsed, k)
+
+    def predict_extraction(self, text: str) -> DoorExtraction | None:
+        """The LLM extraction from the last rank() of this text; None if it fell back."""
+        if text not in self._extraction:
+            self.rank(text, k=1)
+        return self._extraction[text]
 
     def predict_altered(self, text: str) -> bool:
         """Altered flag from the merged (rules + LLM) parse of the last rank() of this text."""
@@ -57,6 +67,7 @@ class LLMExtractMatcher:
         """Drop what rank() remembered about this text (a long-running service would
         otherwise keep every line it has seen)."""
         self._altered.pop(text, None)
+        self._extraction.pop(text, None)
 
 
 class LLMJudgeMatcher:

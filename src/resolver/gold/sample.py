@@ -79,17 +79,27 @@ def allocate(counts: dict[str, int], n: int, floor: int) -> dict[str, int]:
     return alloc
 
 
-def load_population() -> pd.DataFrame:
-    lines = pd.read_csv(INVOICE_DIR / "final_labeled.csv")
+def load_lines() -> pd.DataFrame:
+    """Every historical invoice line, with its invoice date (`date`) and the row number of
+    final_labeled.csv (`line_no`, unique; InvoiceID + Description repeats on a few lines)."""
+    lines = pd.read_csv(INVOICE_DIR / "final_labeled.csv").rename(columns={"Unnamed: 0": "line_no"})
     dates = pd.read_csv(
         INVOICE_DIR / "raw_customer_invoices.csv", usecols=["InvoiceID", "InvoiceDate"]
     ).drop_duplicates("InvoiceID")
     lines = lines.merge(dates, on="InvoiceID", how="left")
     lines["date"] = pd.to_datetime(lines["InvoiceDate"], format="%m/%d/%Y")  # US-style export
-    door_sized = lines["Description"].map(has_door_size)
-    population = lines[
-        (lines["Category"] == "Internal Door") | ((lines["Category"] == "Other") & door_sized)
-    ].copy()
+    return lines
+
+
+def door_line_mask(lines: pd.DataFrame) -> "pd.Series[bool]":
+    """The door population: v1 "Internal Door", or "Other" with a door-sized dimension."""
+    door_sized = lines["Description"].map(has_door_size).astype(bool)
+    return (lines["Category"] == "Internal Door") | ((lines["Category"] == "Other") & door_sized)
+
+
+def load_population() -> pd.DataFrame:
+    lines = load_lines()
+    population = lines[door_line_mask(lines)].copy()
     population["norm"] = population["Description"].map(normalise)
     return population
 
