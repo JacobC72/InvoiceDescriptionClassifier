@@ -1,0 +1,21 @@
+# Demo: docker compose up  ->  http://localhost:8000/ (reviewer page), /docs (API)
+#
+# Rules-only and $0 by default: the per-run LLM budget is 0 unless you set
+# RESOLVER_LLM_BUDGET_PER_RUN_USD (and ANTHROPIC_API_KEY) in your shell or .env.
+#
+# Bind mounts, not named volumes: the container shares the project's LLM cache and spend
+# ledger (so the $4 project cap counts every run, and cached lines cost nothing) and writes
+# reviewer feedback where the phase 7 learning loop reads it.
+services:
+  resolver:
+    build: .
+    image: invoice-resolver:local
+    ports:
+      # This machine only. Port taken? RESOLVER_PORT=8080 docker compose up
+      - "127.0.0.1:${RESOLVER_PORT:-8000}:8000"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RESOLVER_LLM_BUDGET_PER_RUN_USD: ${RESOLVER_LLM_BUDGET_PER_RUN_USD:-0}
+    volumes:
+      - ./.cache/llm:/app/.cache/llm
+      - ./data/feedback:/app/data/feedback

@@ -29,3 +29,15 @@ jobs:
 
       - name: Tests (includes the PII guard)
         run: uv run pytest
+
+  docker:
+    # The service image builds, holds no invoice data, starts, and answers ($0: budget 0).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t invoice-resolver:ci .
+
+      - name: Smoke test
+        run: bash scripts/docker_smoke.sh invoice-resolver:ci

@@ -58,6 +58,20 @@ call that could push spend past `RESOLVER_LLM_BUDGET_TOTAL_USD` (default $4) or
 `RESOLVER_LLM_BUDGET_PER_RUN_USD` (default $1), and every response is cached on disk, so a
 re-run costs nothing.
 
+## Run the service with Docker
+
+```bash
+docker compose up --build        # http://localhost:8000/ (reviewer page), /docs (API)
+RESOLVER_PORT=8080 docker compose up    # if port 8000 is taken
+```
+
+The image is CPU only and holds just `src/` and the catalogue (`.dockerignore` is an
+allowlist, so no invoice data goes in). It answers rules-only at $0 by default. To use the
+LLM stages, set `ANTHROPIC_API_KEY` and `RESOLVER_LLM_BUDGET_PER_RUN_USD` (e.g. `0.50`) in
+your shell or `.env`. The project's LLM cache and spend ledger (`.cache/llm`) and reviewer
+feedback (`data/feedback`) are bind-mounted, so the total budget cap counts container runs
+too. CI builds the image and runs `scripts/docker_smoke.sh` against it.
+
 ## Repository layout
 
 ```

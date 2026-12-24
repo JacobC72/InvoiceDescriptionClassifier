@@ -1,0 +1,11 @@
+# Allowlist: ignore everything, then re-include only what the service needs. Anything
+# with invoice text (data/, legacy/classifier/data/, eval/gold/, .cache/, notebooks) stays
+# out because it is never listed here.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!catalogue/catalogue_v1.csv
+!catalogue/manifest.json
+**/__pycache__
