@@ -367,3 +367,28 @@ Decided: test is a reusable benchmark for frozen versions: frozen on dev first, 
 used to choose between candidates, aggregates only, every use logged, and a change that a
 test result prompted is also confirmed on a fresh held-out set.
 Next: phase 6, part 1: the FastAPI service (unchanged).
+
+## 2026-12-24 · Phase 6 part 1: the FastAPI service
+Did: Added `resolver.serve`. `schemas.py` holds the request and response models (≤ 100 lines
+per request, ≤ 1,000 characters per line). `service.py` has `Resolver`: one line goes
+through `LLMJudgeMatcher` and `DEFAULT_POLICY` and comes back with a decision, code, top 3
+for REVIEW, judge confidence, altered and fallback flags. `app.py` has `create_app()`, which
+loads the catalogue and matcher once at startup (lifespan), and the routes
+`GET /healthz`, `POST /v1/resolve` and `POST /v1/feedback`. Feedback is checked against the
+catalogue and appended to `data/feedback/feedback.jsonl` (gitignored). Every response
+carries the versions (package, catalogue version and sha256, model, extract and judge
+prompts, τ values). Added FastAPI and uvicorn as main dependencies. Added
+`LLMJudgeMatcher.forget()` so a long-running process doesn't keep every line it has seen.
+Bug found by the tests: the SQLite response cache was bound to the thread that opened it,
+and FastAPI runs sync endpoints on a thread pool, so every request failed. It now uses
+`check_same_thread=False` and a lock, with a regression test. Tests in
+`tests/serve/test_app.py`: real catalogue and retrieval, a scripted fake LLM. They cover
+ASSIGN (high, medium), REVIEW (low pick; NONE on an exact code), NO_MATCH, the spent-budget
+fallback, versions, the altered flag, memo cleanup, feedback written, a bad code giving 422,
+and bad batches giving 422. Ran `uv run uvicorn resolver.serve.app:app --port 8765`, and
+`/healthz` answered with the versions (catalogue sha `edff9bd2…`, judge_v4, run spend $0).
+Spend: $0 (total still $0.572).
+Tests: 262 passed, 3 xfailed; ruff and mypy clean.
+Decided: lines the judge didn't answer are never ASSIGNed (REVIEW or NO_MATCH on retrieval);
+the per-run LLM cap is per process (the user's choice).
+Next: phase 6, part 2: a simple reviewer UI on the service.

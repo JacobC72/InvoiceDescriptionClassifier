@@ -86,6 +86,15 @@ file is the short operational view, and the two are kept consistent.
   free, deterministic baseline that nothing was tuned against.
 - **£ figures use $1 = £0.80** (24 Dec 2026), a round rate stated next to every £ value.
   Reason: spend is metered in dollars and the project had no fixed rate.
+- **The service never ASSIGNs a line the judge didn't answer** (decided 24 Dec 2026). With
+  no judge answer (LLM failure, spent budget, nothing retrieved) the line is REVIEW or
+  NO_MATCH on retrieval alone. Reason: the policy was calibrated on judge answers, and an
+  exact code in the line scores 1.0 in retrieval, so passing that through `decide()` would
+  ASSIGN outside what was calibrated.
+- **The service's per-run LLM cap is per process** (decided 24 Dec 2026, the user's choice).
+  One `LLMClient` for the server's lifetime: $1 until restart, then rules-only answers marked
+  `fallback`. The $4 project cap is read from the spend ledger on every paid call, so it holds
+  across restarts.
 - **Test is a reusable benchmark, not a one-off** (decided 24 Dec 2026). Any frozen version
   (catalogue v2, a fine-tuned retriever, a new policy) can be scored on test next to
   earlier versions, under these rules:
@@ -129,7 +138,9 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 5: one-time test run and headline result (24 Dec 2026): 56.9% coded
       automatically at 93.1% precision (6 of 87 wrong; target 98% missed), 12.4% to review,
       NO_MATCH F1 82.7%, £0.46 / 1k lines; top-1 94.8%. In `docs/results.md`.
-- [ ] Phase 6: FastAPI service, UI, batch backfill, Docker
+- [x] Phase 6: FastAPI service (`resolver.serve`: `/v1/resolve`, `/v1/feedback`, `/healthz`;
+      24 Dec 2026)
+- [ ] Phase 6: UI, batch backfill (DuckDB), Docker
 - [ ] Test benchmark path for frozen versions (`resolver.eval.benchmark` + a committed
       benchmark log); retire `run --include-test`. Build when the first new version is
       frozen (catalogue v2 or phase 7).
@@ -161,40 +172,39 @@ These need a decision (via `/replan` where they change the plan):
    labels, which stays forbidden.
 
 ## Next task
-**Phase 6, part 1: the resolver as a FastAPI service.**
-Phase 5 is done: the pipeline (b5: LLM extraction → hybrid retrieval → LLM judge) and the
-decision policy (`resolver.decide.policy.DEFAULT_POLICY`) are frozen. This task wraps them
-in an HTTP service. The UI, the DuckDB backfill and Docker are later phase 6 tasks
-(`docs/03_plan.md` §Phase 6).
-1. `POST /v1/resolve`: a batch of invoice lines in. Per line out: decision (ASSIGN /
-   REVIEW / NO_MATCH), the code for ASSIGN, the top 3 candidates with scores for REVIEW,
-   the judge's confidence, the altered flag, and whether the line fell back to rules-only.
-   Every response carries versions: package, catalogue sha256, judge prompt, policy
-   thresholds.
-2. `GET /healthz` and `POST /v1/feedback` (a reviewer's chosen code for a line, appended to
-   a gitignored JSONL for the phase 7 learning loop).
-3. The catalogue and matcher are loaded once at startup. An LLM failure or a spent budget
-   gives a rules-only answer marked `fallback: true`, never a 500.
+**Phase 6, part 2: a simple reviewer UI on the service.**
+Part 1 is done: `resolver.serve` (`uv run uvicorn resolver.serve.app:app`, docs at `/docs`)
+serves `POST /v1/resolve`, `POST /v1/feedback` and `GET /healthz`. This task adds a page,
+served by the same FastAPI app, where a person pastes invoice lines and works through the
+answers (`docs/03_plan.md` §Phase 6; the v1 HTML form in `legacy/` is a starting point).
+1. A page (e.g. `GET /`) with a textarea for lines. It calls `/v1/resolve` and shows each
+   line's decision, the code and title, judge confidence, altered and fallback flags.
+2. REVIEW lines show the 3 candidates. Picking one, or "none fits", posts to
+   `/v1/feedback` with `decision_shown`. ASSIGN lines can be corrected the same way.
+3. The versions block (catalogue sha, judge prompt, τ values) is visible on the page.
 
 Done when:
-1. The endpoints work in tests with FastAPI's `TestClient` and a fake LLM (no paid calls).
-   The tests cover each decision branch, a fallback, the versions block, and feedback
-   being written.
-2. `uv run uvicorn ...` starts the service locally and `/healthz` answers (say what you ran).
-3. `uv run pytest` passes; ruff and mypy are clean. Budget: $0 (cached or fake only).
+1. Tests (`TestClient`, the scripted fake LLM in `tests/serve/test_app.py`) cover the page
+   loading and the static assets being served; JS logic small enough to need no JS test
+   runner.
+2. The service runs locally and the page works in a browser for a REVIEW line and a feedback
+   post (say what you ran; use the fake or the cache, not new paid calls).
+3. `uv run pytest` passes; ruff and mypy are clean. Budget: $0.
 
 Gotchas:
-- How to make one decision: `LLMJudgeMatcher.rank(text)`, then
-  `DEFAULT_POLICY.decide(judge_score, matcher.retrieval_score(text))`, where judge_score is
-  the top result's score. `resolver.eval.final.score_lines` and
-  `resolver.decide.calibration.Scored` show the pattern; reuse them, don't copy them.
-- FastAPI is only in the `legacy` extra. Add it (and uvicorn) with `uv add`; close the label
-  app first (it held `.venv` open once and broke an install).
-- The LLM budget guard counts per `LLMClient` ("per run"). A long-running service needs a
-  decision on what a run is (per process? per day?), and the $4 project cap must still
-  hold. Ask the user if unsure.
-- Fake LLM for tests: `fake_door_llm` in `tests/llm/test_llm.py`.
-- Never log or commit invoice text: feedback and request logs go in gitignored paths.
+- One decision per line is `Resolver.resolve` (`resolver.serve.service`); don't re-derive it
+  in the UI. Fallback lines never ASSIGN (Decisions, 24 Dec 2026).
+- The scripted fake LLM in `tests/serve/test_app.py` picks the judge answer per line text;
+  door lines retrieve at ~0.028 (below τ_review), an exact code at 1.0, "delivery charge"
+  at ~0.003. Reuse it.
+- `TestClient` must be used as `with TestClient(app)` or the startup hook (which builds the
+  `Resolver`) never runs.
+- The response cache is now thread-safe (FastAPI runs sync endpoints on a thread pool); the
+  `Resolver` serialises lines with a lock, so requests run one line at a time.
+- Feedback goes to `data/feedback/feedback.jsonl` (gitignored, holds invoice text). Never
+  log or commit invoice text; the page must not send lines anywhere but the service.
+- The per-run LLM cap is per process (Decisions): a long-running server goes rules-only
+  after $1 until restarted. `/healthz` shows this process's spend.
 - Test is a reusable benchmark (Decisions, 24 Dec 2026), but this task doesn't touch it.
   The phase 5 record (`resolver.eval.final`) is frozen and refuses re-runs. Don't use
   `run --include-test`: it re-fits a threshold and writes test line text to `eval/runs/`.

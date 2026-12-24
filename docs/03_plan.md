@@ -229,7 +229,7 @@ Estimates assume one person working part-time. Each phase ends with something de
   at P%), Y% top-3 for review, Z NO_MATCH F1, £/1k lines".
 
 ### Phase 6 — Service, batch, packaging (2–3 days)
-- [ ] FastAPI `POST /v1/resolve` (batch), `POST /v1/feedback`, `GET /healthz`, versions in
+- [x] FastAPI `POST /v1/resolve` (batch), `POST /v1/feedback`, `GET /healthz`, versions in
       every response; load models at startup; graceful LLM fallback.
 - [ ] Simple UI (adapt the v1 HTML form) showing candidates, confidence, matched attributes.
 - [ ] `analytics/backfill.py` → DuckDB → notebook answering the original business questions.
