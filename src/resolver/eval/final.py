@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
+from resolver.baselines.v1_matcher import V1Matcher
 from resolver.catalogue.build import MANIFEST_PATH, load_catalogue
 from resolver.decide.calibration import LEVELS, Scored, apply
 from resolver.decide.policy import DEFAULT_POLICY
@@ -143,6 +144,23 @@ def _strings(obj: object) -> list[str]:
     return []
 
 
+def v1_summary(cases: Sequence[Case]) -> dict[str, object]:
+    """The v1 classifier as deployed: it codes every line it returns a product for, with no
+    threshold and no review step. Precision is the share of those lines given an acceptable
+    code; a line that has no code but got one counts against it."""
+    coded = [c for c in cases if c.top is not None]
+    right = sum(c.is_match and c.top_correct() for c in coded)
+    return {
+        "n": len(cases),
+        "coverage": len(coded) / len(cases) if cases else float("nan"),
+        "precision": right / len(coded) if coded else float("nan"),
+        "precision_ci95": bootstrap_ci(
+            list(coded), lambda cs: sum(c.is_match and c.top_correct() for c in cs) / len(cs)
+        ),
+        "top1": topk_recall(cases, 1, strict=False),
+    }
+
+
 def check_aggregates_only(obj: object, rows: Sequence[Scored]) -> None:
     """Raise if the output holds any line's text, item id or code."""
     private: set[str] = set()
@@ -251,6 +269,21 @@ def headline_md(record: dict[str, object]) -> list[str]:
         f" {num(d['usd_per_1k_lines']):.3f} |",
         f"| ms / line | {num(t['ms_per_line']):,.0f} | — | {num(d['ms_per_line']):,.0f} |",
     ]
+    v1 = record.get("v1")
+    if isinstance(v1, dict):
+        vt, vd = v1["test"], v1["dev"]
+        table.append(
+            f"| v1 classifier (no threshold, no review step): coverage / precision |"
+            f" {pct(vt['coverage'])} / {pct(vt['precision'])} | {ci(vt['precision_ci95'])} |"
+            f" {pct(vd['coverage'])} / {pct(vd['precision'])} |"
+        )
+    target = (
+        f"Precision on test is {pct(t['precision'])}, below the 98% target: {t['wrong_assigns']}"
+        f" of {t['assigned']} assigned lines got a wrong code, where dev had"
+        f" {d['wrong_assigns']} of {d['assigned']}."
+        if num(t["precision"]) < 0.98
+        else f"Precision on test meets the 98% target ({pct(t['precision'])})."
+    )
     return [
         HEADLINE_START,
         "",
@@ -269,8 +302,8 @@ def headline_md(record: dict[str, object]) -> list[str]:
         "",
         *table,
         "",
-        "Dev is expected to look better than test. The judge prompt was tuned on dev, and dev"
-        " labels were corrected where the model disagreed (test labels were audited only by"
+        f"{target} Dev is expected to look better than test. The judge prompt was tuned on dev,"
+        " and dev labels were corrected where the model disagreed (test labels were audited only by"
         " model-independent checks). On dev, ASSIGN coverage across the three judge runs was"
         f" {pct(min(covs))} to {pct(max(covs))}. With about 150 lines per split, one line is"
         " 0.7 points, so read the intervals, not the second digit.",
@@ -293,6 +326,29 @@ def publish(record: dict[str, object]) -> None:
     print(f"Wrote the headline to {RESULTS_PATH}")
 
 
+def add_v1() -> None:
+    """Add the v1 classifier's coverage and precision (local, $0, deterministic) to the
+    record. It changes nothing about the b5 numbers, which stay as the one run gave them."""
+    record = json.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    matcher = V1Matcher(load_catalogue())
+    out: dict[str, object] = {}
+    all_cases: list[Case] = []
+    for split in (Split.DEV, Split.TEST):
+        cases = [
+            Case(item, label, matcher.rank(item.description, k=20))
+            for item, label in load_gold()
+            if item.split == split
+        ]
+        out[split.value] = v1_summary(cases)
+        all_cases += cases
+    record["v1"] = out
+    check_aggregates_only(record, [Scored(c, 0.0) for c in all_cases])
+    RECORD_PATH.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    for name, s in out.items():
+        assert isinstance(s, dict)
+        print(f"v1 {name}: coverage {pct(s['coverage'])} precision {pct(s['precision'])}")
+
+
 # ---------- main ----------
 
 
@@ -311,10 +367,14 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="$0: dev replay and cost estimate")
     mode.add_argument("--publish", action="store_true", help="headline from the saved record")
+    mode.add_argument("--add-v1", action="store_true", help="add the v1 row to the record ($0)")
     args = parser.parse_args()
 
     if args.publish:
         publish(json.loads(RECORD_PATH.read_text(encoding="utf-8")))
+        return
+    if args.add_v1:
+        add_v1()
         return
     refuse_if_already_run()
 

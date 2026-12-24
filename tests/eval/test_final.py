@@ -174,6 +174,22 @@ def test_headline_survives_the_leaderboard_and_ablations(
     assert out.read_text(encoding="utf-8").count(final.HEADLINE_START) == 1
 
 
+def test_v1_summary_counts_no_code_lines_against_it() -> None:
+    cases = [r.case for r in lines()]
+    s = final.v1_summary(cases)
+    assert s["coverage"] == 1.0  # every line has a top product
+    assert s["precision"] == pytest.approx(2 / 6)  # lines 1 and 3; line 5 has no code
+    assert s["top1"] == pytest.approx(2 / 5)
+
+
+def test_headline_states_the_target_and_v1() -> None:
+    rec = record() | {"v1": {"test": final.v1_summary([r.case for r in lines()])}}
+    rec["v1"]["dev"] = rec["v1"]["test"]  # type: ignore[index]
+    text = "\n".join(final.headline_md(rec))
+    assert "below the 98% target" in text  # synthetic precision is 50%
+    assert "v1 classifier" in text
+
+
 def test_headline_reads_like_the_phase_5_exit_form() -> None:
     text = "\n".join(final.headline_md(record()))
     assert "coded automatically" in text
