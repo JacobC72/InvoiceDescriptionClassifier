@@ -1,7 +1,8 @@
 # Learning loop: design (phase 7)
 
 _Status: **approved** by the user, 24 Dec 2026; pairs built the same day (section 3). Fine-tuned
-bi-encoder (section 8) and learned fusion (section 10): **not promoted**._
+bi-encoder (section 8) and learned fusion (section 10): **not promoted**. The loop runs as one
+command (section 11)._
 _Counts only; no invoice text._
 
 Goal: fine-tune a small model on CPU, and build a retrain → gate → promote loop that can say
@@ -237,3 +238,34 @@ The gate, on the 96 dev lines (fixed / broken against today):
   now, after seeing them, would be choosing the test to fit the result. They are a reason to
   confirm on new labelled lines, not to promote.
 - These dev lines also prompted the idea (section 9), so this dev result leans optimistic.
+
+## 11. The loop as one command (24 Dec 2026)
+
+    uv run --group learn python -u -m resolver.learn.promote
+
+1. **Retrain.** `pairs`, `train` and `fusion` run as separate processes, so each frees its memory
+   before the next starts. Finished epochs are kept, so a stopped run carries on when re-run. If
+   the pairs have changed (new feedback), the models go in new folders and the old ones stay.
+2. **Gate.** The conditions in section 5, on dev, at $0. A model that isn't in
+   `learning_gate.json` is refused before anything is scored unless `--new-configuration` is
+   given, so changed data can't use up a dev slot unnoticed.
+3. **Promote, only on a pass.** The model is exported to ONNX. Two checks follow: no element of
+   any vector may differ from torch by more than **1e-5** (synthetic text, up to and past the
+   48-token limit), and the exported files must pass the gate themselves. The manifest is written
+   last, in one move, so a failure or interruption at any point leaves the incumbent in place.
+
+The manifest holds the data counts, the model and fusion names, every file's hash, the dev numbers
+and the date. It sits with the ONNX file in `data/learn/promoted/` (gitignored, because the weights
+can memorise invoice text). `resolver.retrieve.promoted` loads what it names, refuses files that
+don't match their hashes, and gives today's b3 without dense when there is no manifest. After a
+promotion, the promoted model is the one the next candidate has to beat.
+
+**What a promotion doesn't change.** The service and the published b3, b4 and b5 rows keep today's
+retrieval. τ_review was set on today's score, and learned fusion scores on another scale, so the
+move into b5 still needs a paid dev run and a new τ_review (section 5). To score a promoted
+retriever: `resolver.eval.run --system b3_promoted`.
+
+**The real run (24 Dec 2026)** on configuration 3 ended in "not promoted": every step was reused,
+the counts in section 10 came out the same, and today's system still scored 83 / 94 / 91. Nothing
+has passed the gate, so the promote path has only been run on synthetic passes. The ONNX export was
+checked on the real fine-tuned model: largest difference 1.6e-07.

@@ -11,7 +11,8 @@ all catalogue products of the right size for every held-out line, and the checkp
 best mean reciprocal rank (MRR) wins. That is agreement with weak labels, so it chooses
 between checkpoints and is never reported as accuracy (docs/learning_loop.md, section 4).
 
-Every epoch is saved under data/learn/models/, and re-running the same command resumes.
+Every epoch is saved under data/learn/models/, and re-running the same command resumes. If the
+pairs have changed since, the new run gets its own folder, named by the data's hash.
 """
 
 import argparse
@@ -118,9 +119,30 @@ def peak_memory_mb() -> tuple[float, float]:
     return peak / 2**20, getattr(info, "peak_pagefile", info.vms) / 2**20
 
 
+def data_hash(data: list[Row]) -> str:
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()[:12]
+
+
 def config_for(data: list[Row], batch_size: int, lr: float, seed: int) -> dict[str, Any]:
-    digest = hashlib.sha256(json.dumps(data).encode()).hexdigest()[:12]
-    return {"model": MODEL, "data": digest, "batch_size": batch_size, "lr": lr, "seed": seed}
+    return {
+        "model": MODEL,
+        "data": data_hash(data),
+        "batch_size": batch_size,
+        "lr": lr,
+        "seed": seed,
+    }
+
+
+def run_folder(folder: Path, data: list[Row]) -> Path:
+    """`folder`, unless it holds a run on other data: then a sibling named by this data's hash,
+    so a retrain neither resumes from nor overwrites the earlier models."""
+    history = folder / "history.json"
+    digest = data_hash(data)
+    if history.exists():
+        saved = json.loads(history.read_text(encoding="utf-8"))["config"]["data"]
+        if saved != digest:
+            return folder.with_name(f"{folder.name}-{digest}")
+    return folder
 
 
 def load_history(run: Path, config: dict[str, Any]) -> list[dict[str, float]]:
@@ -250,10 +272,11 @@ def main() -> None:
         name = f"lr{lr:g}-bs{args.batch_size}-s{args.seed}"
         if args.limit:
             name = f"smoke{args.limit}-{name}"
-        print(name)
-        histories[name] = train(
+        run_dir = run_folder(MODELS_DIR / name, data)
+        print(run_dir.name)
+        histories[run_dir.name] = train(
             data,
-            MODELS_DIR / name,
+            run_dir,
             args.epochs,
             args.batch_size,
             lr,

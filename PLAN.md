@@ -167,6 +167,17 @@ file is the short operational view, and the two are kept consistent.
   right text first and rank fusion outvotes it. The gate rejected it (83 -> 87, +5 -1,
   p = 0.109), and the gate stays as approved: rank fusion without dense remains the default.
   The fourth configuration stays unused unless the user decides otherwise.
+- **A promotion changes the rules-only retriever, not the service** (24 Dec 2026, the user
+  approved). `resolver.retrieve.promoted` loads what the manifest names (eval system
+  `b3_promoted`, and the gate's incumbent). The service and the published b3/b4/b5 rows keep
+  today's retrieval. Reason: τ_review was set on today's score, and learned fusion scores on
+  another scale, so b5 needs a paid dev run and a new τ_review first.
+- **A retrain can't use a dev slot by accident** (24 Dec 2026, the user approved). The promote
+  command refuses a model that isn't in the gate's record unless `--new-configuration` is given.
+  Reason: new feedback changes the pairs, so the weights, and that would silently take slot 4.
+- **Promoted files are an ONNX export within 1e-5 of torch, and have to pass the gate
+  themselves** (24 Dec 2026). They stay in `data/learn/promoted/`, never committed. Reason: what
+  gets used is the export, and fine-tuned weights can memorise invoice text.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -220,7 +231,8 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 7: top-1 misses diagnosed; learned fusion built and gated (24 Dec 2026): **not
       promoted**. Rules-only top-1 83 -> 87 (+5 -1, p = 0.109); b4 top-5 91 -> 94, top-10
       94 -> 94. 3 of 4 dev configurations used
-- [ ] Phase 7: retrain → gate → promote script (manifest, ONNX export for the service)
+- [x] Phase 7: retrain → gate → promote command (`resolver.learn.promote`: manifest, ONNX
+      export; 24 Dec 2026). Real run on configuration 3: **not promoted**, 83 / 94 / 91 unchanged
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
       unless that answer arrives early.
@@ -264,25 +276,27 @@ These need a decision (via `/replan` where they change the plan):
    it. **Yes, but later** (the user, 24 Dec 2026): 95 of the 250 dev items are unlabelled.
    Before labelling, agree how the new lines will be scored (weights frozen as they are, new
    lines counted separately from the 96 that prompted the idea). New dev labels also change
-   the 83 / 94 / 91 that `resolver.learn.gate` checks, so finish part 4 first.
+   the 83 / 94 / 91 that `resolver.learn.gate` checks. Part 4 is done, so this can start
+   whenever the user wants to label.
 
 ## Next task
-**Phase 7, part 4: the retrain -> gate -> promote script.** Dev only, $0.
-1. One command that runs pairs -> train -> fusion -> gate, resuming finished steps, and ends in
-   "promoted" or "not promoted". Reuse the existing modules; don't re-derive them.
-2. On a pass it writes a manifest (data counts, model and fusion hashes, dev numbers, date) and
-   an ONNX export. On a fail it leaves the incumbent in place and exits cleanly.
-3. The matcher loads what the manifest names; with no manifest it behaves as today.
-4. Nothing has passed the gate, so test the promote path with a synthetic pass, and run the
-   real path once on the recorded configuration 3 (re-scoring it takes no new slot).
+**Phase 8, part 1: monitoring.** $0. (If the user would rather label the 95 remaining dev items
+first, open question 10 comes before this: agree the scoring rules, then label.)
+1. Structured logs from the service: one record per resolved line with the decision, judge
+   confidence, fallback flag, versions, cost and latency. Never the invoice text.
+2. A metrics page on the service: ASSIGN / REVIEW / NO_MATCH rates, reviewer override rate (from
+   feedback's `decision_shown` and chosen code), confidence histogram, fallbacks and LLM cost.
+3. Plan it first and show the user: where the records live (gitignored, and bind-mounted for
+   Docker like `data/feedback`), and what the page shows when there's no feedback yet.
 
 Done when:
-1. The real run ends in "not promoted" with the incumbent unchanged (83 / 94 / 91), and tests
-   cover both outcomes.
-2. The ONNX export gives the same vectors as the torch model, within a stated tolerance, on
-   synthetic text.
-3. `uv run pytest`, ruff and mypy clean. Budget: $0. Test isn't touched, and the fourth dev
-   configuration stays unused.
+1. Resolving lines through the API changes the metrics, checked by tests with the fake LLM and
+   once in a browser with the server at budget 0.
+2. A test shows that no invoice text reaches the logs or the metrics.
+3. `uv run pytest`, ruff and mypy clean. Budget: $0. Test isn't touched.
+
+After it: the simulated drift test (hold out one range, add it back), then the write-up
+(`docs/03_plan.md`, phase 8).
 
 Gotchas:
 - Phase 7: `uv sync --group learn` installs torch (0.8 GB). `uv run python -m
@@ -293,6 +307,11 @@ Gotchas:
 - Learned fusion: `uv run --group learn python -u -m resolver.learn.fusion` trains 5 fold models
   (about 7 minutes in all, resumes) and writes `data/learn/models/fusion.json`; pass it to the
   gate with `--fusion`. The weights only work with the bi-encoder they name.
+- The whole loop: `uv run --group learn python -u -m resolver.learn.promote` (resumes; with
+  everything trained it only re-scores). It must run from the repo root (`legacy` is imported).
+- Run torch jobs alone. The ONNX parity test (`tests/learn/test_promote.py`) takes about 40 s by
+  itself and took 4.5 minutes next to mypy and the other tests. It skips where `learn` isn't
+  installed, CI included, so run it locally after touching the export.
 - Gate: `uv run --group learn python -m resolver.learn.gate --label ... --model <path>`. It
   records each model in `docs/learning_gate.json` and refuses a fifth. It stops if today's system
   no longer scores 83 / 94 / 91 (a changed dev label or catalogue would do that).

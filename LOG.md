@@ -558,3 +558,24 @@ Spend: $0 (total still $1.452). Test not touched.
 Tests: 317 passed, 3 xfailed; ruff, ruff format and mypy clean.
 Decided: configuration 3 is learned fusion (the user). The gate isn't changed after the result.
 Next: the retrain -> gate -> promote script; the user may decide on more dev labels (question 10).
+
+## 2026-12-24 · Phase 7 part 4: the retrain -> gate -> promote command
+Did: Added `resolver.learn.promote`: pairs, train and fusion as separate processes, then the gate,
+then "promoted" or "not promoted". On a pass it exports to ONNX, checks the vectors against torch
+(limit 1e-5), scores the exported files on dev, and writes the manifest last. Added
+`resolver.retrieve.promoted` (loads what the manifest names, refuses files whose hashes differ,
+today's matcher with no manifest), `OnnxEmbedder` (no torch) and the eval system `b3_promoted`
+(not in `--system all`). `gate.main` became `run_gate`; the conditions are unchanged, and a
+promoted model becomes the incumbent. `train` and `fusion` give changed pairs their own folder
+(they used to stop with an error). Added `onnxscript` to the `learn` group.
+Real run on configuration 3: pairs rebuilt byte for byte, no epoch retrained, **not promoted**
+(83 -> 87, +5 -1, p = 0.109; 94 -> 94; 91 -> 94), incumbent 83 / 94 / 91, gate record unchanged
+(3 of 4 slots), nothing written to `data/learn/promoted/`. ONNX vs torch on the real fine-tuned
+model: largest difference 1.6e-07 on synthetic text. The parity test caught an invalid export
+(the output name clashed with one the exporter uses). The promote path has only run on synthetic
+passes, because nothing has passed the gate.
+Spend: $0 (total still $1.452). Test not touched.
+Tests: 332 passed, 3 xfailed; ruff, ruff format and mypy clean.
+Decided: a promotion doesn't reach the service until τ_review is re-chosen; an unrecorded model
+needs `--new-configuration` (both approved by the user).
+Next: phase 8, part 1: monitoring (or the 95 unlabelled dev items first, if the user prefers).

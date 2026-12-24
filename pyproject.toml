@@ -51,6 +51,7 @@ dev = [
 ]
 # CPU fine-tuning (phase 7). Never in the service image or CI.
 learn = [
+    "onnxscript>=0.7.2",
     "psutil>=6.0",
     "sentence-transformers>=6.1.0",
     "torch>=2.14.1",
@@ -95,6 +96,6 @@ files = ["src", "tests"]
 exclude = ["^legacy/"]
 
 [[tool.mypy.overrides]]
-module = ["legacy.*", "rapidfuzz.*", "mlflow", "mlflow.*", "sklearn.*", "torch", "torch.*", "sentence_transformers", "psutil"]
+module = ["legacy.*", "rapidfuzz.*", "mlflow", "mlflow.*", "sklearn.*", "torch", "torch.*", "sentence_transformers", "sentence_transformers.*", "transformers", "onnxruntime", "psutil"]
 ignore_missing_imports = true
 follow_imports = "skip"

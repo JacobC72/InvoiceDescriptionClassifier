@@ -13,12 +13,13 @@ that have a code:
 
 LLM budget 0: extractions come from the cache, and a miss stops the run. Each configuration
 scored on dev is recorded in docs/learning_gate.json (counts only), and a fifth is refused.
+Once a model has been promoted (resolver.learn.promote), it is the one to beat.
 Dev only; test is never scored here.
 """
 
 import argparse
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import comb
@@ -36,6 +37,7 @@ from resolver.llm.config import LLMSettings
 from resolver.llm.matchers import LLMExtractMatcher
 from resolver.retrieve.embeddings import Embedder, SentenceTransformerEmbedder
 from resolver.retrieve.fusion import LinearFusion
+from resolver.retrieve.promoted import PROMOTED_DIR, load_promoted
 
 RECORD_PATH = ROOT / "docs" / "learning_gate.json"
 MAX_CONFIGURATIONS = 4
@@ -139,14 +141,19 @@ def dev_ranks(
     return ranks
 
 
-def check_incumbent(ranks: Ranks) -> None:
-    now = {
+def gate_numbers(ranks: Ranks) -> dict[str, int]:
+    """The three counts the conditions are about."""
+    return {
         "rules_top1": hits(ranks.rules, 1),
         "b4_top10": hits(ranks.b4, 10),
         "b4_top5": hits(ranks.b4, 5),
     }
-    if now != INCUMBENT:
-        raise SystemExit(f"Today's system scores {now}, not {INCUMBENT}: find out why first.")
+
+
+def check_incumbent(ranks: Ranks, expected: dict[str, int] = INCUMBENT) -> None:
+    now = gate_numbers(ranks)
+    if now != expected:
+        raise SystemExit(f"Today's system scores {now}, not {expected}: find out why first.")
 
 
 def load_record(path: Path) -> list[dict[str, Any]]:
@@ -175,6 +182,67 @@ def add_to_record(path: Path, label: str, model: str, verdict: Verdict) -> None:
     path.write_text(json.dumps([*record, entry], indent=2) + "\n", encoding="utf-8")
 
 
+@dataclass(frozen=True)
+class GateRun:
+    label: str
+    name: str  # what the record knows the candidate by
+    verdict: Verdict
+    incumbent: Ranks
+    embedder: SentenceTransformerEmbedder
+    fusion: LinearFusion | None
+    score: Callable[[Embedder | None, LinearFusion | None], Ranks]  # on the same dev lines
+
+
+def run_gate(
+    model: str,
+    fusion_path: Path | None = None,
+    label: str | None = None,
+    new_configuration: bool = True,
+    record_path: Path = RECORD_PATH,
+    promoted_dir: Path = PROMOTED_DIR,
+) -> GateRun:
+    """Score a candidate against the incumbent on dev, record it and print the verdict.
+    new_configuration=False: stop before scoring a model that isn't in the record yet."""
+    embedder = SentenceTransformerEmbedder(model)
+    fusion = LinearFusion.load(fusion_path) if fusion_path else None
+    name = f"{embedder.name}+{fusion.name}" if fusion else embedder.name
+    record = load_record(record_path)
+    check_slot(record, name)
+    recorded = {r["model"]: str(r["label"]) for r in record}
+    if name not in recorded and not new_configuration:
+        raise SystemExit(
+            f"{name} hasn't been scored on dev, and doing so takes one of the "
+            f"{MAX_CONFIGURATIONS} slots ({len(record)} used). Nothing was scored. To use a "
+            "slot, run again with --new-configuration."
+        )
+    label = label or recorded.get(name, "retrain")
+
+    dev = [(i, gold) for i, gold in load_gold() if i.split == Split.DEV and gold.is_match]
+    catalogue = load_catalogue()
+    llm = LLMClient(LLMSettings(budget_per_run_usd=0.0))  # replay only: a miss is refused
+
+    def score(e: Embedder | None, f: LinearFusion | None) -> Ranks:
+        return dev_ranks(dev, catalogue, llm, e, f)
+
+    promoted = load_promoted(promoted_dir)
+    if promoted:
+        incumbent = score(promoted.embedder, promoted.fusion)
+        check_incumbent(incumbent, promoted.manifest.dev)
+    else:
+        incumbent = score(None, None)
+        check_incumbent(incumbent)
+    verdict = decide(incumbent, score(embedder, fusion))
+    add_to_record(record_path, label, name, verdict)
+
+    print(f"{label} ({name}), {len(dev)} dev lines with a code")
+    for path, c in verdict.counts.items():
+        if isinstance(c, dict):
+            print(f"  {path:12} {c['before']} -> {c['after']}  +{c['fixed']} -{c['broken']}")
+    for reason in verdict.reasons:
+        print(f"  {reason}")
+    return GateRun(label, name, verdict, incumbent, embedder, fusion, score)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--model", required=True, help="Hugging Face name or checkpoint folder")
@@ -182,24 +250,7 @@ def main() -> None:
     parser.add_argument("--fusion", type=Path, help="learned fusion weights (default: RRF)")
     args = parser.parse_args()
 
-    embedder = SentenceTransformerEmbedder(args.model)
-    fusion = LinearFusion.load(args.fusion) if args.fusion else None
-    name = f"{embedder.name}+{fusion.name}" if fusion else embedder.name
-    check_slot(load_record(RECORD_PATH), name)
-    dev = [(i, label) for i, label in load_gold() if i.split == Split.DEV and label.is_match]
-    catalogue = load_catalogue()
-    llm = LLMClient(LLMSettings(budget_per_run_usd=0.0))  # replay only: a miss is refused
-    incumbent = dev_ranks(dev, catalogue, llm)
-    check_incumbent(incumbent)
-    verdict = decide(incumbent, dev_ranks(dev, catalogue, llm, embedder, fusion))
-    add_to_record(RECORD_PATH, args.label, name, verdict)
-
-    print(f"{args.label} ({name}), {len(dev)} dev lines with a code")
-    for name, c in verdict.counts.items():
-        if isinstance(c, dict):
-            print(f"  {name:12} {c['before']} -> {c['after']}  +{c['fixed']} -{c['broken']}")
-    for reason in verdict.reasons:
-        print(f"  {reason}")
+    verdict = run_gate(args.model, args.fusion, args.label).verdict
     print("PROMOTE" if verdict.promote else "REJECT")
 
 

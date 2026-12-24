@@ -250,8 +250,9 @@ Estimates assume one person working part-time. Each phase ends with something de
       (rules-only top-1 83 -> 87, p = 0.109).
 - [ ] Fine-tune a MiniLM-sized bi-encoder (MNRL) and cross-encoder **on CPU**. At a few thousand
       pairs this is minutes to an hour.
-- [ ] Before/after on the leaderboard; feedback endpoint data → retrain script; promotion
-      rule ("only promote if the regression gate passes").
+- [x] Feedback endpoint data → retrain script; promotion rule ("only promote if the regression
+      gate passes"): `resolver.learn.promote` (24 Dec 2026). Before/after is in
+      `docs/learning_loop.md`; nothing has been promoted, so the leaderboard has no new row.
 - **Exit:** a measured gain (or not) from domain fine-tuning, plus a retraining loop that works.
 
 ### Phase 9 — Future (needs a small GPU budget, e.g. Vast.ai)

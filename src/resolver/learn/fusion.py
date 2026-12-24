@@ -41,6 +41,7 @@ from resolver.learn.train import (
     SELECTION_PATH,
     held_out_scores,
     rows,
+    run_folder,
     same_size_texts,
     train,
 )
@@ -146,9 +147,9 @@ def fold_model(kept: list[Triple], held: list[Triple], fold: int, chosen: Path) 
     """Train a copy of the chosen bi-encoder, same settings and epochs, without this fold."""
     config = json.loads((chosen.parent / "history.json").read_text(encoding="utf-8"))["config"]
     epochs = int(chosen.name.removeprefix("epoch-"))
-    run = MODELS_DIR / f"fold{fold}of{FOLDS}-{chosen.parent.name}"
     data = rows(kept)
     random.Random(config["seed"]).shuffle(data)
+    run = run_folder(MODELS_DIR / f"fold{fold}of{FOLDS}-{chosen.parent.name}", data)
     pools = same_size_texts(held, NegativeSampler(load_catalogue()))
     train(
         data,

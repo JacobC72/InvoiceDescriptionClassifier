@@ -51,6 +51,7 @@ from resolver.normalise.dimensions import parse_sizes
 from resolver.normalise.parse import normalise_text
 from resolver.retrieve.embeddings import FastEmbedder
 from resolver.retrieve.hybrid import HybridMatcher
+from resolver.retrieve.promoted import promoted_matcher
 
 ROOT = Path(__file__).resolve().parents[3]
 RUNS_DIR = ROOT / "eval" / "runs"
@@ -83,6 +84,10 @@ LLM_SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {
     # Frozen earlier judge prompt, kept on the leaderboard for comparison (cached: free).
     "b5_llm_judge_v2": lambda catalogue: LLMJudgeMatcher(catalogue, prompt_version="judge_v2"),
 }
+
+# What the learning loop last promoted (today's b3 without dense if nothing was). Not part of
+# "all": its numbers change with each promotion, and the published rows must stay comparable.
+PROMOTED_SYSTEMS: dict[str, Callable[[pd.DataFrame], Matcher]] = {"b3_promoted": promoted_matcher}
 
 
 def rules_altered(text: str) -> bool:
@@ -364,7 +369,9 @@ def publish(reports: list[dict[str, object]], n_labelled: int, n_items: int) -> 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--system", choices=[*SYSTEMS, *LLM_SYSTEMS, "all"], default="all")
+    parser.add_argument(
+        "--system", choices=[*SYSTEMS, *LLM_SYSTEMS, *PROMOTED_SYSTEMS, "all"], default="all"
+    )
     parser.add_argument("--target", type=float, default=0.98)
     parser.add_argument("--include-test", action="store_true")
     parser.add_argument("--publish", action="store_true")
@@ -395,7 +402,7 @@ def main() -> None:
         names = [args.system]
     reports = []
     for name in names:
-        matcher = {**SYSTEMS, **LLM_SYSTEMS}[name](catalogue)
+        matcher = {**SYSTEMS, **LLM_SYSTEMS, **PROMOTED_SYSTEMS}[name](catalogue)
         report, cases, effective = evaluate(matcher, gold, args.target, args.include_test)
         report["n_labelled"] = len(gold)
         report["catalogue_sha256"] = catalogue_sha
