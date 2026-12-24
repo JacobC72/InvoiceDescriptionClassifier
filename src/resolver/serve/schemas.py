@@ -44,6 +44,7 @@ class LineResult(BaseModel):
     id: str | None
     decision: Decision
     code: str | None = Field(description="The assigned code; set only for ASSIGN.")
+    title: str | None = Field(description="The assigned product's catalogue title.")
     candidates: list[Candidate] = Field(description="The top 3 for a reviewer; REVIEW only.")
     judge_confidence: Confidence | None = Field(
         description="The judge's answer; null if the judge didn't run (fallback, or nothing "

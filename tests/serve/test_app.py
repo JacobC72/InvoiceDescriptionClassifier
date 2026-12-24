@@ -101,6 +101,7 @@ def test_high_and_medium_picks_are_assigned(client: TestClient) -> None:
     assert medium["decision"] == "ASSIGN" and medium["judge_confidence"] == "medium"
     assert not high["fallback"] and not medium["fallback"]
     assert [high["id"], medium["id"]] == ["L0", "L1"]
+    assert high["title"] and "Mexicano" in high["title"]
 
 
 def test_low_pick_goes_to_review_with_the_pick_first(client: TestClient) -> None:
@@ -193,3 +194,31 @@ def test_feedback_rejects_a_code_not_in_the_catalogue(client: TestClient, tmp_pa
 )
 def test_bad_requests_are_422(client: TestClient, body: dict[str, Any]) -> None:
     assert client.post("/v1/resolve", json=body).status_code == 422
+
+
+# ---------- the reviewer page ----------
+
+
+def test_page_and_its_assets_are_served(client: TestClient) -> None:
+    page = client.get("/")
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    assert "/static/app.js" in page.text and "/static/style.css" in page.text
+    js = client.get("/static/app.js")
+    css = client.get("/static/style.css")
+    assert js.status_code == css.status_code == 200
+    assert "javascript" in js.headers["content-type"]
+    assert css.headers["content-type"].startswith("text/css")
+
+
+def test_page_script_calls_the_real_endpoints(client: TestClient) -> None:
+    js = client.get("/static/app.js").text
+    for path in ("/v1/resolve", "/v1/feedback", "/healthz"):
+        assert path in js
+    assert f"MAX_LINES = {MAX_LINES};" in js  # the page's limit matches the API's
+
+
+def test_page_never_parses_invoice_text_as_html(client: TestClient) -> None:
+    # A line holding markup must stay text: the script builds nodes with textContent only.
+    js = client.get("/static/app.js").text
+    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+        assert sink not in js

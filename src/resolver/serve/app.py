@@ -1,8 +1,9 @@
 """HTTP service for the resolver.
 
-    uv run uvicorn resolver.serve.app:app            # http://127.0.0.1:8000/docs
+    uv run uvicorn resolver.serve.app:app            # http://127.0.0.1:8000/ (/docs: API)
 
-    GET  /healthz      liveness, versions and this process's LLM spend
+    GET  /             the reviewer page (static/: paste lines, pick codes)
+    GET  /healthz     liveness, versions and this process's LLM spend
     POST /v1/resolve   a batch of invoice lines -> ASSIGN / REVIEW / NO_MATCH per line
     POST /v1/feedback  a reviewer's chosen code for a line, for the phase 7 learning loop
 
@@ -19,6 +20,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from resolver.llm.config import ROOT
 from resolver.serve.schemas import (
@@ -31,6 +34,7 @@ from resolver.serve.schemas import (
 from resolver.serve.service import Resolver
 
 FEEDBACK_PATH = ROOT / "data" / "feedback" / "feedback.jsonl"
+STATIC_DIR = Path(__file__).parent / "static"  # the reviewer page
 
 
 def create_app(resolver: Resolver | None = None, feedback_path: Path = FEEDBACK_PATH) -> FastAPI:
@@ -42,7 +46,12 @@ def create_app(resolver: Resolver | None = None, feedback_path: Path = FEEDBACK_
         yield
 
     app = FastAPI(title="Invoice product code resolver", lifespan=lifespan)
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     feedback_lock = threading.Lock()
+
+    @app.get("/", include_in_schema=False)
+    def page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
 
     def get(request: Request) -> Resolver:
         r = request.app.state.resolver

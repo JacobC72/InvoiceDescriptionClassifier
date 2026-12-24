@@ -89,10 +89,12 @@ class Resolver:
         judge_ran = bool(ranked) and not judge_failed
         judge_score = ranked[0].score if judge_ran else NO_JUDGE_SCORE
         decision = self.policy.decide(judge_score, retrieval)
+        code = ranked[0].code if decision == Decision.ASSIGN else None
         return LineResult(
             id=line_id,
             decision=decision,
-            code=ranked[0].code if decision == Decision.ASSIGN else None,
+            code=code,
+            title=self.titles.get(code) if code else None,
             candidates=[
                 Candidate(code=r.code, score=r.score, title=self.titles.get(r.code, ""))
                 for r in ranked[:3]

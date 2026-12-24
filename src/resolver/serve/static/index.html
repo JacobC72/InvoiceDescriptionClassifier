@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice line resolver</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Invoice line resolver</h1>
+    <p class="muted">Paste invoice lines, one per row (up to 100). Each line is coded
+      automatically (ASSIGN), sent to you with the top 3 (REVIEW), or marked NO_MATCH.
+      Your picks are saved as feedback for retraining.</p>
+  </header>
+
+  <section class="panel">
+    <label for="lines">Invoice lines</label>
+    <textarea id="lines" rows="6" spellcheck="false"
+      placeholder="e.g. oak mexicano prefinished 610 x 1981"></textarea>
+    <div class="row">
+      <button id="resolve" type="button">Resolve</button>
+      <span id="status" class="muted" role="status"></span>
+    </div>
+  </section>
+
+  <section id="summary" class="summary" hidden></section>
+  <section id="results"></section>
+
+  <footer class="muted">
+    <span id="versions">Loading versions…</span>
+  </footer>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
