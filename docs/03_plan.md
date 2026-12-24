@@ -27,7 +27,9 @@ invoices for analytics.
 5. **Keep v1 as history.** Move both v1 projects into `legacy/` and use them as baselines:
    B0 is the keyword rules, and B1 is the ProductMatcher rapidfuzz matcher.
 6. **Doors first.** That's where the catalogue and the v1 work are. Ironmongery comes later,
-   once the door pipeline is proven.
+   once the door pipeline is proven. The product goal is every product on an invoice
+   (recorded 24 Dec 2026): later stages cover ironmongery, door-adjacent products,
+   fittings and charges, ordered by number of lines (PLAN.md Goal and Decisions).
 7. **CPU only, ≤ £10 of API.** No GPU is available. The LLM (Claude Haiku via the API) is a
    core stage, protected by a cache and a hard budget guard, and the pipeline still works
    without it. GPU work is deferred to a later phase on rented hardware.

@@ -6,6 +6,15 @@ with calibrated ASSIGN / REVIEW (top-3) / NO_MATCH decisions. It is a **portfoli
 for AI / ML Engineer interviews**. The private repo goes public once the pre-publication
 checklist passes.
 
+**Product goal: identify every product on an invoice, not only doors** (recorded 24 Dec
+2026). The product exists to cut the time spent chasing up product codes. Doors are stage 1,
+because that's where the catalogue and the v1 work were. Later stages cover every other
+family: ironmongery (locks, handles, hinges), door-adjacent products in "Other" (frames,
+linings, architraves, glass, paint…), fittings, and charges such as delivery. Each needs its
+own catalogue, attributes and calibration, with a router deciding the family first; the
+pipeline shape (parse → retrieve against a catalogue → judge → calibrated decision) carries
+over. Stage order: by number of lines (see Decisions).
+
 Full detail (approach, success criteria, repo layout, phase-by-phase checklist, interview
 mapping, pre-publication checklist) lives in [`docs/03_plan.md`](docs/03_plan.md). This
 file is the short operational view, and the two are kept consistent.
@@ -109,6 +118,19 @@ file is the short operational view, and the two are kept consistent.
   Reason: measuring doesn't use up a test set; acting on what you saw does. Keeping it is
   what makes versions comparable (the user's point). The phase 5 headline record stays
   frozen and is never re-run.
+- **The v1 category labels are unverified** (24 Dec 2026). `Category` in
+  `legacy/classifier/data/raw/final_labeled.csv` is mostly keyword-rule output: only 1,412
+  of 7,587 lines (19%, the rule/model disagreements, in `to_label_labeled.csv`) were
+  hand-checked, and quickly. There's no External Door class, so external doors sit in
+  "Internal Door", and FD30 doors sit in "Other". Anything built on it calls it
+  `v1_category` and treats it as a weak label, never ground truth. Reason: the user found
+  many external doors in "Internal Door" while labelling, and the v1 audit measured the
+  rules at 81%.
+- **Non-door stages are ordered by number of lines, not revenue** (24 Dec 2026, the user's
+  call). Reason: the product's value is time saved chasing codes, which scales with lines.
+  By v1 category (unverified): Lock 25.0% of lines, Other 18.5%, Handle 14.9%, Hinge 9.0%,
+  Fitting 5.0%, Delivery 2.5% (Internal Door 25.1%). So ironmongery (49% of lines, 16% of
+  revenue) is the likely stage 2, then "Other". The family inventory confirms the order.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -145,7 +167,13 @@ file is the short operational view, and the two are kept consistent.
 - [ ] Test benchmark path for frozen versions (`resolver.eval.benchmark` + a committed
       benchmark log); retire `run --include-test`. Build when the first new version is
       frozen (catalogue v2 or phase 7).
+- [ ] Product family inventory ($0): lines and revenue per family, and what "Other" and
+      "Fitting" actually contain (keyword groups, counts only). Output of the backfill
+      notebook.
 - [ ] Phase 7: CPU fine-tuning and retraining loop
+- [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
+      lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
+      unless that answer arrives early.
 - [ ] Phase 8: monitoring, drift test, write-up
 - [ ] Pre-publication checklist (`docs/03_plan.md` §6)
 
@@ -171,36 +199,60 @@ These need a decision (via `/replan` where they change the plan):
    on test, then confirmed on a fresh set (question 5), because the test result is what
    prompted it. Analysing the 6 wrong assigns line by line would still mean reading test
    labels, which stays forbidden.
+7. **Suppliers and codes per family.** For each non-door family, which suppliers are on the
+   invoices, and do they publish product codes? The user will ask someone. Without public
+   codes, a family may only get family-level answers or synthetic keys (as Deanta doors did).
+8. **Charges.** Do delivery and (probably) fitting lines need codes, a fixed service code,
+   or none? "Fitting" is 12% of revenue from 5% of lines, which suggests labour; unconfirmed.
+   (The other half of this question, stage order, is settled: by lines.)
 
 ## Next task
 **Phase 6, part 3: batch backfill of historical invoices into DuckDB.**
 The service and reviewer page are done (`uv run uvicorn resolver.serve.app:app`, page at
 `/`, API at `/docs`). This task is the batch path (`docs/03_plan.md` §Phase 6; the "white vs
-oak" analytics in `docs/02_research_and_approaches.md`): resolve every historical invoice
-line once and store the answers for analysis.
-1. First, $0: count the historical lines in `data/` (gitignored) and how many are unique;
-   estimate the cost from the test run's $0.569 per 1k lines. **Show the user the count and
-   the estimate and get a yes before any paid run**; it may need a raised per-run cap and
-   must stay inside the $4 project cap. If it doesn't fit, agree a subset or a rules-only run.
-2. `analytics/backfill.py` (or `resolver.analytics.backfill`): reads the lines, calls
-   `Resolver.resolve` (no HTTP needed), writes to a gitignored DuckDB file with the decision,
-   code, catalogue attributes (supplier, range, colour, finish, size), flags and the versions.
-   Resumable: lines already in the table are skipped, and the LLM cache makes a re-run free.
-   It must exclude gold dev/test items, or mark them, so analytics never read test labels.
-3. A notebook (outputs cleared before commit, no invoice text) answering the original business
-   questions from aggregates, e.g. white vs oak, supplier and range mix, NO_MATCH share.
+oak" analytics in `docs/02_research_and_approaches.md`): store an answer for every historical
+invoice line, for analysis and for the family inventory that orders the later stages.
+1. Scope and cost (approved by the user 24 Dec 2026): the invoice lines are
+   `legacy/classifier/data/raw/final_labeled.csv` (7,587 lines; dates in
+   `raw_customer_invoices.csv`; both gitignored). **Every line** gets a row with
+   `v1_category` (unverified, see Decisions). **The LLM resolver runs on door lines only**:
+   "Internal Door", or "Other" with a door size (`resolver.gold.sample.load_population`).
+   That's 2,288 lines, 2,006 unique texts, 1,508 not in the gold set. Estimate **$0.86** at
+   $0.569/1k unique lines; run with a per-run cap of **$1.20** (total would be ~$1.43 of $4).
+   Non-door lines get family only (no LLM, $0). If the count or estimate comes out
+   materially different, stop and ask again.
+2. `analytics/backfill.py` (or `resolver.analytics.backfill`): one DuckDB row per line with
+   `v1_category` and the invoice date. Door lines add, from `Resolver.resolve` (no HTTP
+   needed): decision, code, catalogue attributes (supplier, range, colour, finish, size),
+   altered and fallback flags, the versions, and the LLM extraction's `is_door` and
+   `external`. Those two are a second opinion on the category: disagreements show external
+   doors and non-doors filed as "Internal Door". Resumable: rows already present are
+   skipped, and the LLM cache makes a re-run free. Gold dev/test items are marked and kept
+   out of every analysis, so test labels are never read.
+3. A notebook (outputs cleared before commit, counts only, no invoice text):
+   - the family inventory: lines and revenue per `v1_category`, and a keyword-group
+     breakdown of what "Other" and "Fitting" contain (feeds Status "Product family
+     inventory" and open questions 7–8);
+   - door analytics from the resolved codes, e.g. white vs oak, supplier and range mix,
+     NO_MATCH share;
+   - how many door lines the extraction calls external or not a door.
 
 Done when:
 1. Tests with the scripted fake LLM (`tests/serve/test_app.py`) cover the backfill on a few
-   synthetic lines: rows written, resume skips done lines, fallback lines recorded as such.
-2. The backfill has run on the agreed set (say the count, spend and fallbacks), and the
-   notebook runs top to bottom on the DuckDB file.
-3. `uv run pytest` passes; ruff and mypy are clean. Budget: what the user approves in step 1.
+   synthetic lines: door and non-door rows written, resume skips done lines, fallback lines
+   recorded as such, gold items marked.
+2. The backfill has run (say the line counts, spend and fallbacks), and the notebook runs top
+   to bottom on the DuckDB file.
+3. `uv run pytest` passes; ruff and mypy are clean. Budget: ≤ $1.20 for the run.
 
 Gotchas:
 - One decision per line is `Resolver.resolve` (`resolver.serve.service`); don't re-derive it.
   Fallback lines never ASSIGN (Decisions, 24 Dec 2026).
 - DuckDB isn't a dependency yet: `uv add duckdb` (close the label app first).
+- `Resolver.resolve` doesn't expose the extraction's `is_door` / `external` yet:
+  `LLMExtractMatcher.rank` merges the extraction and keeps only the altered flag. Keep the
+  extraction per text (as `_altered` is kept, and cleared by `forget`) and add the fields to
+  `LineResult`, with `null` on fallback. No prompt change, so cached answers still apply.
 - Nothing with invoice text is committed: the DuckDB file goes under `data/` (gitignored);
   notebook outputs are cleared; the PII guard runs in pre-commit.
 - The per-run LLM cap is per `LLMClient`: the backfill gets its own client and a cap set for

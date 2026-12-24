@@ -414,3 +414,25 @@ Spend: $0 (total still $0.572).
 Tests: 265 passed, 3 xfailed; ruff and mypy clean; `node --check` on app.js.
 Decided: none.
 Next: phase 6, part 3: batch backfill into DuckDB, with a cost estimate the user approves first.
+
+## 2026-12-24 · Replan: the product goal is all products; the backfill covers every line
+Did: No code. The user said the product must identify every product on an invoice, not
+only doors; that was only in `docs/03_plan.md` as "ironmongery later". Counted the invoice
+data ($0, counts only). It's in `legacy/classifier/data/raw/final_labeled.csv`, not `data/`:
+7,587 lines (6,177 unique). By v1 category: Internal Door 1,906, Lock 1,898, Other 1,406,
+Handle 1,127, Hinge 683, Fitting 381, Delivery 186. Share of revenue: Internal Door 47.5%,
+Other 23.2%, Fitting 12.3%, Handle 8.3%, Lock 6.1%, Hinge 1.7%, Delivery 0.8%. Door
+population (the gold sampler's filter): 2,288 lines, 2,006 unique, 1,508 not in gold, so
+about $0.86 to resolve. The user remembered a manual category check; it's
+`to_label_labeled.csv`, 1,412 lines (19%), the rule/model disagreements only. The user
+found many external doors in "Internal Door" while labelling (there's no External Door
+class). Impact check: no decision superseded, no finished work to redo. The next task's
+scope changed. Status gains the family inventory and stage 2+. Phase 7 was explained to the
+user; the order is unchanged.
+Decided: the product goal is all products, with doors as stage 1. Non-door stages are
+ordered by number of lines (the user: the product saves time chasing codes), so
+ironmongery is likely next. `v1_category` is a weak label. The backfill writes every line
+(family only for non-doors) and runs the LLM only on the 1,508 door texts (≤ $1.20), storing
+the extraction's is_door/external as a second opinion. Open questions 7 (suppliers and
+codes per family; the user will ask someone) and 8 (do charges need codes?).
+Next: phase 6, part 3: the backfill (scope and cost approved).
