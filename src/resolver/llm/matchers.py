@@ -53,6 +53,11 @@ class LLMExtractMatcher:
             self.rank(text, k=1)
         return self._altered[text]
 
+    def forget(self, text: str) -> None:
+        """Drop what rank() remembered about this text (a long-running service would
+        otherwise keep every line it has seen)."""
+        self._altered.pop(text, None)
+
 
 class LLMJudgeMatcher:
     name = "b5_llm_judge"
@@ -94,6 +99,10 @@ class LLMJudgeMatcher:
         if text not in self._retrieval:
             self.rank(text)
         return self._retrieval[text]
+
+    def forget(self, text: str) -> None:
+        self._retrieval.pop(text, None)
+        self.base.forget(text)
 
     def rank(self, text: str, k: int = 20) -> list[Ranked]:
         ranked = self.base.rank(text, k)
