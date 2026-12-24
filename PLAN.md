@@ -140,7 +140,8 @@ file is the short operational view, and the two are kept consistent.
       NO_MATCH F1 82.7%, £0.46 / 1k lines; top-1 94.8%. In `docs/results.md`.
 - [x] Phase 6: FastAPI service (`resolver.serve`: `/v1/resolve`, `/v1/feedback`, `/healthz`;
       24 Dec 2026)
-- [ ] Phase 6: UI, batch backfill (DuckDB), Docker
+- [x] Phase 6: reviewer page (`GET /`, `resolver/serve/static/`; 24 Dec 2026)
+- [ ] Phase 6: batch backfill (DuckDB), Docker
 - [ ] Test benchmark path for frozen versions (`resolver.eval.benchmark` + a committed
       benchmark log); retire `run --include-test`. Build when the first new version is
       frozen (catalogue v2 or phase 7).
@@ -172,39 +173,44 @@ These need a decision (via `/replan` where they change the plan):
    labels, which stays forbidden.
 
 ## Next task
-**Phase 6, part 2: a simple reviewer UI on the service.**
-Part 1 is done: `resolver.serve` (`uv run uvicorn resolver.serve.app:app`, docs at `/docs`)
-serves `POST /v1/resolve`, `POST /v1/feedback` and `GET /healthz`. This task adds a page,
-served by the same FastAPI app, where a person pastes invoice lines and works through the
-answers (`docs/03_plan.md` §Phase 6; the v1 HTML form in `legacy/` is a starting point).
-1. A page (e.g. `GET /`) with a textarea for lines. It calls `/v1/resolve` and shows each
-   line's decision, the code and title, judge confidence, altered and fallback flags.
-2. REVIEW lines show the 3 candidates. Picking one, or "none fits", posts to
-   `/v1/feedback` with `decision_shown`. ASSIGN lines can be corrected the same way.
-3. The versions block (catalogue sha, judge prompt, τ values) is visible on the page.
+**Phase 6, part 3: batch backfill of historical invoices into DuckDB.**
+The service and reviewer page are done (`uv run uvicorn resolver.serve.app:app`, page at
+`/`, API at `/docs`). This task is the batch path (`docs/03_plan.md` §Phase 6; the "white vs
+oak" analytics in `docs/02_research_and_approaches.md`): resolve every historical invoice
+line once and store the answers for analysis.
+1. First, $0: count the historical lines in `data/` (gitignored) and how many are unique;
+   estimate the cost from the test run's $0.569 per 1k lines. **Show the user the count and
+   the estimate and get a yes before any paid run**; it may need a raised per-run cap and
+   must stay inside the $4 project cap. If it doesn't fit, agree a subset or a rules-only run.
+2. `analytics/backfill.py` (or `resolver.analytics.backfill`): reads the lines, calls
+   `Resolver.resolve` (no HTTP needed), writes to a gitignored DuckDB file with the decision,
+   code, catalogue attributes (supplier, range, colour, finish, size), flags and the versions.
+   Resumable: lines already in the table are skipped, and the LLM cache makes a re-run free.
+   It must exclude gold dev/test items, or mark them, so analytics never read test labels.
+3. A notebook (outputs cleared before commit, no invoice text) answering the original business
+   questions from aggregates, e.g. white vs oak, supplier and range mix, NO_MATCH share.
 
 Done when:
-1. Tests (`TestClient`, the scripted fake LLM in `tests/serve/test_app.py`) cover the page
-   loading and the static assets being served; JS logic small enough to need no JS test
-   runner.
-2. The service runs locally and the page works in a browser for a REVIEW line and a feedback
-   post (say what you ran; use the fake or the cache, not new paid calls).
-3. `uv run pytest` passes; ruff and mypy are clean. Budget: $0.
+1. Tests with the scripted fake LLM (`tests/serve/test_app.py`) cover the backfill on a few
+   synthetic lines: rows written, resume skips done lines, fallback lines recorded as such.
+2. The backfill has run on the agreed set (say the count, spend and fallbacks), and the
+   notebook runs top to bottom on the DuckDB file.
+3. `uv run pytest` passes; ruff and mypy are clean. Budget: what the user approves in step 1.
 
 Gotchas:
-- One decision per line is `Resolver.resolve` (`resolver.serve.service`); don't re-derive it
-  in the UI. Fallback lines never ASSIGN (Decisions, 24 Dec 2026).
-- The scripted fake LLM in `tests/serve/test_app.py` picks the judge answer per line text;
-  door lines retrieve at ~0.028 (below τ_review), an exact code at 1.0, "delivery charge"
-  at ~0.003. Reuse it.
-- `TestClient` must be used as `with TestClient(app)` or the startup hook (which builds the
-  `Resolver`) never runs.
-- The response cache is now thread-safe (FastAPI runs sync endpoints on a thread pool); the
-  `Resolver` serialises lines with a lock, so requests run one line at a time.
-- Feedback goes to `data/feedback/feedback.jsonl` (gitignored, holds invoice text). Never
-  log or commit invoice text; the page must not send lines anywhere but the service.
-- The per-run LLM cap is per process (Decisions): a long-running server goes rules-only
-  after $1 until restarted. `/healthz` shows this process's spend.
+- One decision per line is `Resolver.resolve` (`resolver.serve.service`); don't re-derive it.
+  Fallback lines never ASSIGN (Decisions, 24 Dec 2026).
+- DuckDB isn't a dependency yet: `uv add duckdb` (close the label app first).
+- Nothing with invoice text is committed: the DuckDB file goes under `data/` (gitignored);
+  notebook outputs are cleared; the PII guard runs in pre-commit.
+- The per-run LLM cap is per `LLMClient`: the backfill gets its own client and a cap set for
+  this run (`LLMSettings(budget_per_run_usd=...)`). A line that falls back mid-run (budget
+  spent) is stored with `fallback = true`; re-running after raising the cap fills only those.
+- The reviewer page is served from `src/resolver/serve/static/` and builds the DOM with
+  `textContent` only (a test bans innerHTML and similar). Browser-checked on 24 Dec with
+  the server run at `RESOLVER_LLM_BUDGET_PER_RUN_USD=0` (rules-only, $0).
+- The service writes feedback to `data/feedback/feedback.jsonl`; any feedback written while
+  testing by hand should be deleted, so phase 7 trains on real reviews only.
 - Test is a reusable benchmark (Decisions, 24 Dec 2026), but this task doesn't touch it.
   The phase 5 record (`resolver.eval.final`) is frozen and refuses re-runs. Don't use
   `run --include-test`: it re-fits a threshold and writes test line text to `eval/runs/`.

@@ -392,3 +392,25 @@ Tests: 262 passed, 3 xfailed; ruff and mypy clean.
 Decided: lines the judge didn't answer are never ASSIGNed (REVIEW or NO_MATCH on retrieval);
 the per-run LLM cap is per process (the user's choice).
 Next: phase 6, part 2: a simple reviewer UI on the service.
+
+## 2026-12-24 · Phase 6 part 2: reviewer page
+Did: Added a reviewer page served by the FastAPI app (`GET /`, assets in
+`src/resolver/serve/static/`: index.html, app.js, style.css; no build step). You paste lines
+(≤ 100) and get a card per line: decision, code and title, judge confidence, altered and
+fallback badges. REVIEW cards show the 3 candidates with Pick buttons, ASSIGN cards a
+Confirm, and every card has "None fits" and an "other code" box. Choices post to
+`/v1/feedback` with `decision_shown`, and a 422 shows on the card. The footer shows the
+versions and this process's LLM spend. Invoice text is only put on the page with
+`textContent`. Added `title` to each line result so ASSIGN shows the product name. Tests:
+page and assets served with the right content types, the script calls the real endpoints and
+shares the API's 100-line limit, and no HTML sinks (innerHTML etc.) in the script.
+Browser check (Claude in Chrome), server run with `RESOLVER_LLM_BUDGET_PER_RUN_USD=0` so
+every LLM call was refused ($0, rules-only):
+- "PFOMEX24" → REVIEW with 3 candidates; Pick saved.
+- "delivery charge" → NO_MATCH; an unknown code was refused with the error on the card.
+- A line holding `<b>` and an `<img onerror>` showed as plain text; no console output.
+- The feedback file held exactly the 2 saved records. It was deleted afterwards (test data).
+Spend: $0 (total still $0.572).
+Tests: 265 passed, 3 xfailed; ruff and mypy clean; `node --check` on app.js.
+Decided: none.
+Next: phase 6, part 3: batch backfill into DuckDB, with a cost estimate the user approves first.
