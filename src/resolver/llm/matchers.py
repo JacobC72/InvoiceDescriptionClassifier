@@ -18,6 +18,7 @@ from resolver.llm.judge import NONE, judge
 from resolver.llm.judge import PROMPT_VERSION as JUDGE_VERSION
 from resolver.normalise.parse import parse_line
 from resolver.retrieve.embeddings import Embedder
+from resolver.retrieve.fusion import LinearFusion
 from resolver.retrieve.hybrid import HybridMatcher
 
 LLM_FAILURES = (LLMError, BudgetExceededError, anthropic.APIError)
@@ -35,8 +36,9 @@ class LLMExtractMatcher:
         catalogue: pd.DataFrame,
         llm: LLMClient | None = None,
         embedder: Embedder | None = None,
+        fusion: LinearFusion | None = None,
     ) -> None:
-        self.hybrid = HybridMatcher(catalogue, embedder)
+        self.hybrid = HybridMatcher(catalogue, embedder, fusion)
         self.llm = llm or LLMClient()
         self.vocabulary = tuple(sorted(catalogue["range_name"].dropna().unique()))
         self.fallbacks = 0

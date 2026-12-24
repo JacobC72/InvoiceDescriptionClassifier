@@ -146,5 +146,79 @@
       },
       "p_value": 1.0
     }
+  },
+  {
+    "label": "MiniLM fine-tuned + learned fusion",
+    "model": "st-48-6fb37f0d61fe97f0+fusion-049d021a904b",
+    "date": "2026-12-24",
+    "promote": false,
+    "reasons": [
+      "FAIL: rules-only top-1 83 -> 87 (5 fixed, 1 broken, p = 0.109; needs p <= 0.05)",
+      "pass: b4 top-10 94 -> 94 (may lose 1)",
+      "pass: b4 top-5 91 -> 94 (may not drop)"
+    ],
+    "counts": {
+      "rules_top1": {
+        "before": 83,
+        "after": 87,
+        "fixed": 5,
+        "broken": 1
+      },
+      "rules_top3": {
+        "before": 85,
+        "after": 91,
+        "fixed": 6,
+        "broken": 0
+      },
+      "rules_top5": {
+        "before": 86,
+        "after": 94,
+        "fixed": 8,
+        "broken": 0
+      },
+      "rules_top10": {
+        "before": 90,
+        "after": 94,
+        "fixed": 4,
+        "broken": 0
+      },
+      "rules_top20": {
+        "before": 93,
+        "after": 96,
+        "fixed": 3,
+        "broken": 0
+      },
+      "b4_top1": {
+        "before": 86,
+        "after": 91,
+        "fixed": 5,
+        "broken": 0
+      },
+      "b4_top3": {
+        "before": 89,
+        "after": 92,
+        "fixed": 3,
+        "broken": 0
+      },
+      "b4_top5": {
+        "before": 91,
+        "after": 94,
+        "fixed": 3,
+        "broken": 0
+      },
+      "b4_top10": {
+        "before": 94,
+        "after": 94,
+        "fixed": 0,
+        "broken": 0
+      },
+      "b4_top20": {
+        "before": 95,
+        "after": 96,
+        "fixed": 1,
+        "broken": 0
+      },
+      "p_value": 0.109375
+    }
   }
 ]

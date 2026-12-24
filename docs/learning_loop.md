@@ -1,7 +1,7 @@
 # Learning loop: design (phase 7)
 
-_Status: **approved** by the user, 24 Dec 2026; pairs built the same day (section 3). First
-fine-tuned bi-encoder: **not promoted** (section 8)._
+_Status: **approved** by the user, 24 Dec 2026; pairs built the same day (section 3). Fine-tuned
+bi-encoder (section 8) and learned fusion (section 10): **not promoted**._
 _Counts only; no invoice text._
 
 Goal: fine-tune a small model on CPU, and build a retrain → gate → promote loop that can say
@@ -169,3 +169,71 @@ Everything after epoch 1 is within noise on 61 lines, while the training loss ke
 tested one. These scores are agreement with weak labels (section 4), not accuracy.
 
 An epoch took about 1.4 minutes and peaked at 1.2 GB working set.
+
+## 9. Why rules-only top-1 didn't move (24 Dec 2026)
+
+The 13 dev lines that rules-only top-1 misses, by what beat the right product:
+
+| What ranked first instead | Lines |
+|---|--:|
+| A different range | 8 |
+| Same range, but the fire rating differs (the line says "fd" with no number) | 2 |
+| Same range name, another construction (laminate or not) | 1 |
+| Same design, another panel count | 1 |
+| Identical text, another size (the ordered size isn't in the catalogue) | 1 |
+
+**The fine-tuned model is often right and gets outvoted.** Ranking the size- and fire-gated
+products by itself, it puts the right text first on 8 of the 13. One of those is the
+identical-text line, which no text model can settle, so 7 are clean. After fusion with the
+lexical and attribute ranks, none of the 8 is first. On the other 5 it ranks the right text
+2nd, 3rd, 5th, 7th and 8th.
+
+- **Attribute ranks.** On 8 lines the right product has a worse attribute rank than the winner.
+  Many products tie on the attribute score, so half a point cost 44 to 238 places on four of them, and
+  fusion uses the place, not the score.
+- **Panel counts.** Five lines state one, but `query_text` strips all digits, so neither the
+  lexical nor the dense ranking sees it.
+- **Reach.** The right product is in today's rules-only top 20 on 10 of the 13 lines.
+
+## 10. Results: learned fusion (24 Dec 2026)
+
+**Not promoted.** Three of the four dev configurations are used. The user chose this over harder
+negatives, a cross-encoder or stopping, because it tests the cause found in section 9 directly.
+
+`resolver.learn.fusion` learns one weight per signal, on the scores instead of the places: BM25
+(divided by the line's best), the attribute score, and the fine-tuned model's similarity. It is
+fitted on the 405 weak-label examples only. The chosen model was trained on most of them, so
+the similarities used for fitting come from 5 copies, each trained without the fifth it scores.
+Weights: words 6.18, attributes 1.16, similarity 9.44.
+
+Cross-validated agreement with weak labels (not accuracy; ties count against):
+
+| Combination | Top-1 | MRR |
+|---|--:|--:|
+| Rank fusion, no dense (today) | 0.765 | 0.836 |
+| Rank fusion + fine-tuned model | 0.798 | 0.868 |
+| **Learned weights** | **0.827** | **0.885** |
+
+The gate, on the 96 dev lines (fixed / broken against today):
+
+| Path | k | Today | Learned fusion |
+|---|--:|--:|--:|
+| Rules only | **1** | **83** | **87** (+5 / -1) |
+| Rules only | 5 | 86 | 94 (+8 / -0) |
+| Rules only | 10 | 90 | 94 (+4 / -0) |
+| b4 (LLM extraction) | 1 | 86 | 91 (+5 / -0) |
+| b4 | 5 | 91 | 94 (+3 / -0) |
+| b4 | 10 | 94 | 94 (+0 / -0) |
+
+| Gate condition | Result |
+|---|---|
+| Rules-only top-1 improves, p <= 0.05 | **fail** (p = 0.109) |
+| b4 top-10 loses at most 1 line | pass |
+| b4 top-5 doesn't drop | pass |
+
+- The diagnosis held up in direction: the same model went from +0 / -1 to +5 / -1 at top-1 when
+  only the way of combining it changed. Six changed lines are too few to rule out luck.
+- The gains deeper in the list and on b4 weren't what the gate was set to test. Picking them
+  now, after seeing them, would be choosing the test to fit the result. They are a reason to
+  confirm on new labelled lines, not to promote.
+- These dev lines also prompted the idea (section 9), so this dev result leans optimistic.

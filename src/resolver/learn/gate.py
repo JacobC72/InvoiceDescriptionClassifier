@@ -1,9 +1,9 @@
-"""The promotion gate: does a candidate bi-encoder beat today's retrieval on dev?
+"""The promotion gate: does a candidate retriever beat today's retrieval on dev?
 
     uv run --group learn python -m resolver.learn.gate --label "MiniLM untuned" \
         --model sentence-transformers/all-MiniLM-L6-v2
     uv run --group learn python -m resolver.learn.gate --label "MiniLM fine-tuned" \
-        --model data/learn/models/<run>/epoch-N
+        --model data/learn/models/<run>/epoch-N [--fusion data/learn/models/fusion.json]
 
 Conditions (docs/learning_loop.md, section 5), against b3/b4 without dense, on the dev lines
 that have a code:
@@ -35,6 +35,7 @@ from resolver.llm.client import LLMClient
 from resolver.llm.config import LLMSettings
 from resolver.llm.matchers import LLMExtractMatcher
 from resolver.retrieve.embeddings import Embedder, SentenceTransformerEmbedder
+from resolver.retrieve.fusion import LinearFusion
 
 RECORD_PATH = ROOT / "docs" / "learning_gate.json"
 MAX_CONFIGURATIONS = 4
@@ -124,10 +125,11 @@ def dev_ranks(
     catalogue: pd.DataFrame,
     llm: LLMClient,
     embedder: Embedder | None = None,
+    fusion: LinearFusion | None = None,
 ) -> Ranks:
     if any(item.split != Split.DEV for item, _ in dev):
         raise ValueError("the gate scores dev only")
-    b4 = LLMExtractMatcher(catalogue, llm, embedder)
+    b4 = LLMExtractMatcher(catalogue, llm, embedder, fusion)
     ranks = Ranks(
         rules=[rank_of(b4.hybrid.rank(item.description), label) for item, label in dev],
         b4=[rank_of(b4.rank(item.description), label) for item, label in dev],
@@ -177,19 +179,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--model", required=True, help="Hugging Face name or checkpoint folder")
     parser.add_argument("--label", required=True, help="name for the record")
+    parser.add_argument("--fusion", type=Path, help="learned fusion weights (default: RRF)")
     args = parser.parse_args()
 
     embedder = SentenceTransformerEmbedder(args.model)
-    check_slot(load_record(RECORD_PATH), embedder.name)
+    fusion = LinearFusion.load(args.fusion) if args.fusion else None
+    name = f"{embedder.name}+{fusion.name}" if fusion else embedder.name
+    check_slot(load_record(RECORD_PATH), name)
     dev = [(i, label) for i, label in load_gold() if i.split == Split.DEV and label.is_match]
     catalogue = load_catalogue()
     llm = LLMClient(LLMSettings(budget_per_run_usd=0.0))  # replay only: a miss is refused
     incumbent = dev_ranks(dev, catalogue, llm)
     check_incumbent(incumbent)
-    verdict = decide(incumbent, dev_ranks(dev, catalogue, llm, embedder))
-    add_to_record(RECORD_PATH, args.label, embedder.name, verdict)
+    verdict = decide(incumbent, dev_ranks(dev, catalogue, llm, embedder, fusion))
+    add_to_record(RECORD_PATH, args.label, name, verdict)
 
-    print(f"{args.label} ({embedder.name}), {len(dev)} dev lines with a code")
+    print(f"{args.label} ({name}), {len(dev)} dev lines with a code")
     for name, c in verdict.counts.items():
         if isinstance(c, dict):
             print(f"  {name:12} {c['before']} -> {c['after']}  +{c['fixed']} -{c['broken']}")

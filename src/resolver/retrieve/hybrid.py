@@ -5,7 +5,8 @@ attribute ranking.
 2. Gate on the parsed size (±10 mm) and on fire rating *only if stated*. Unstated
    attributes never filter. If the gate empties (bespoke size, product not in catalogue),
    fall back to the whole catalogue and halve the scores, so later stages can see it.
-3. Rank the gated candidates three ways and fuse with reciprocal-rank fusion (RRF):
+3. Rank the gated candidates three ways and fuse with reciprocal-rank fusion (RRF),
+   or with learned weights if a `LinearFusion` is given:
    - BM25 over the product text (range, colour, finish ... no sizes)
    - cosine similarity of CPU embeddings (handles paraphrase the lexicon misses)
    - attribute agreement with what the line *does* state, plus weak trade-convention
@@ -22,9 +23,9 @@ from resolver.baselines.bm25 import BM25, tokenize
 from resolver.eval.types import Ranked
 from resolver.normalise.parse import ParsedLine, parse_line
 from resolver.retrieve.embeddings import Embedder, cached_embeddings
+from resolver.retrieve.fusion import LinearFusion, rrf, softmax
 
 SIZE_TOLERANCE_MM = 10
-RRF_K = 60
 SUPPLIER_WORDS = {"lpd": "LPD", "deanta": "Deanta", "xl": "XL Joinery"}
 
 
@@ -89,21 +90,16 @@ def attribute_score(p: dict[str, object], q: ParsedLine) -> float:
     return s
 
 
-def _ranks(values: np.ndarray) -> np.ndarray:
-    """Rank positions (0 = best) for scores where higher is better; ties share a rank."""
-    order = (-values).argsort(kind="stable")
-    ranks = np.empty(len(values), dtype=float)
-    ranks[order] = np.arange(len(values))
-    # average ranks over ties so equal scores contribute equally
-    for v in np.unique(values):
-        mask = values == v
-        if mask.sum() > 1:
-            ranks[mask] = ranks[mask].mean()
-    return ranks
-
-
 class HybridMatcher:
-    def __init__(self, catalogue: pd.DataFrame, embedder: Embedder | None = None) -> None:
+    def __init__(
+        self,
+        catalogue: pd.DataFrame,
+        embedder: Embedder | None = None,
+        fusion: LinearFusion | None = None,
+    ) -> None:
+        if fusion and (embedder is None or embedder.name != fusion.embedder):
+            raise ValueError("the fusion weights were fitted for another embedder")
+        self.fusion = fusion
         self.name = "b3_hybrid" if embedder else "b3_hybrid_no_dense"
         self.catalogue = catalogue.reset_index(drop=True)
         self.records: list[dict[str, object]] = [
@@ -140,6 +136,11 @@ class HybridMatcher:
             return np.arange(len(self.catalogue)), False
         return np.flatnonzero(mask), True
 
+    def signals(self, parsed: ParsedLine, idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """BM25 and attribute scores of these products for the line."""
+        lexical = np.array(self.bm25.scores(tokenize(query_text(parsed))))[idx]
+        return lexical, np.array([attribute_score(self.records[i], parsed) for i in idx])
+
     def rank(self, text: str, k: int = 20) -> list[Ranked]:
         return self.rank_parsed(parse_line(text), k)
 
@@ -152,12 +153,15 @@ class HybridMatcher:
         idx, gated = self.candidates(parsed)
         query = query_text(parsed)
 
-        lexical = np.array(self.bm25.scores(tokenize(query)))[idx]
-        attrs = np.array([attribute_score(self.records[i], parsed) for i in idx])
-        fused = 1 / (RRF_K + _ranks(lexical)) + 1 / (RRF_K + _ranks(attrs))
+        lexical, attrs = self.signals(parsed, idx)
         if self.vectors is not None and self.embedder is not None and query:
-            q = self.embedder.embed([query])[0]
-            fused += 1 / (RRF_K + _ranks(self.vectors[idx] @ q))
+            cosine = self.vectors[idx] @ self.embedder.embed([query])[0]
+            if self.fusion:
+                fused = softmax(self.fusion.scores(lexical, attrs, cosine))
+            else:
+                fused = rrf(lexical, attrs, cosine)
+        else:
+            fused = rrf(lexical, attrs)
         if not gated:
             fused *= 0.5  # size didn't match anything: weaker evidence
 
