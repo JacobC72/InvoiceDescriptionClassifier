@@ -162,6 +162,11 @@ file is the short operational view, and the two are kept consistent.
   improves by a one-sided sign test at p ≤ 0.05; b4 top-10 loses at most 1 line (from 94 of
   96); b4 top-5 doesn't drop (from 91). At most 4 configurations, all reported. "Not
   promoted" is a valid result.
+- **Configuration 3 is learned fusion, not harder negatives or a cross-encoder** (24 Dec 2026,
+  the user's choice). Reason: on 8 of the 13 top-1 misses the fine-tuned model alone ranks the
+  right text first and rank fusion outvotes it. The gate rejected it (83 -> 87, +5 -1,
+  p = 0.109), and the gate stays as approved: rank fusion without dense remains the default.
+  The fourth configuration stays unused unless the user decides otherwise.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -212,7 +217,9 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 7: fine-tuned bi-encoder through the gate (24 Dec 2026): **not promoted**.
       Rules-only top-1 83 -> 82 of 96 (untuned MiniLM: 76); b4 top-5 91 -> 93, top-10 94 -> 94.
       2 of 4 dev configurations used
-- [ ] Phase 7: diagnose the top-1 misses, then decide: harder negatives, cross-encoder or stop
+- [x] Phase 7: top-1 misses diagnosed; learned fusion built and gated (24 Dec 2026): **not
+      promoted**. Rules-only top-1 83 -> 87 (+5 -1, p = 0.109); b4 top-5 91 -> 94, top-10
+      94 -> 94. 3 of 4 dev configurations used
 - [ ] Phase 7: retrain → gate → promote script (manifest, ONNX export for the service)
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
@@ -252,23 +259,28 @@ These need a decision (via `/replan` where they change the plan):
    filed as v1 "Internal Door". Almost all of them end up NO_MATCH or REVIEW (1 assigned), so
    the policy already holds them back. Worth using `is_door`/`external` as a router signal
    when stage 2 adds the family router; no action needed now.
+10. **Confirm learned fusion on new labels?** It missed the gate with 5 fixed and 1 broken.
+   96 lines give little power, and dev prompted the idea, so only new labelled lines can settle
+   it. Unlabelled dev-period gold items exist (155 of 250 are labelled). Label more, or leave
+   it as "not promoted"?
 
 ## Next task
-**Phase 7, part 3: find out why top-1 didn't move, then decide on configuration 3.** Dev only, $0.
-1. Diagnose the 13 dev lines that rules-only top-1 misses (dev may be read): is the right code
-   beaten by the same range in another finish or glazing, by another range, or by a product with
-   identical text (which no embedding can separate)? Where does the fine-tuned model alone rank it?
-   Commit counts only.
-2. From that, propose one of these to the user, and wait for the answer:
-   (a) harder negatives (same range, other finish or glazing), as configuration 3;
-   (b) a cross-encoder over the top 20;
-   (c) stop, and build the retrain -> gate -> promote script with the honest "not promoted".
-3. Build the chosen option.
+**Phase 7, part 4: the retrain -> gate -> promote script.** Dev only, $0.
+1. One command that runs pairs -> train -> fusion -> gate, resuming finished steps, and ends in
+   "promoted" or "not promoted". Reuse the existing modules; don't re-derive them.
+2. On a pass it writes a manifest (data counts, model and fusion hashes, dev numbers, date) and
+   an ONNX export. On a fail it leaves the incumbent in place and exits cleanly.
+3. The matcher loads what the manifest names; with no manifest it behaves as today.
+4. Nothing has passed the gate, so test the promote path with a synthetic pass, and run the
+   real path once on the recorded configuration 3 (re-scoring it takes no new slot).
 
 Done when:
-1. The miss counts by cause are in `docs/learning_loop.md`, with the user's choice in Decisions.
-2. If (a) or (b): it went through `resolver.learn.gate` and is reported, promote or reject.
-3. `uv run pytest`, ruff and mypy clean. Budget: $0. Test isn't touched.
+1. The real run ends in "not promoted" with the incumbent unchanged (83 / 94 / 91), and tests
+   cover both outcomes.
+2. The ONNX export gives the same vectors as the torch model, within a stated tolerance, on
+   synthetic text.
+3. `uv run pytest`, ruff and mypy clean. Budget: $0. Test isn't touched, and the fourth dev
+   configuration stays unused.
 
 Gotchas:
 - Phase 7: `uv sync --group learn` installs torch (0.8 GB). `uv run python -m
@@ -276,6 +288,9 @@ Gotchas:
   resolver.learn.train` trains (about 1.4 min per epoch, resumes when re-run; `--limit 48
   --epochs 1` is a smoke run). Checkpoints and `selection.json` are in `data/learn/models/`
   (gitignored; fine-tuned weights can memorise invoice text, so never commit them).
+- Learned fusion: `uv run --group learn python -u -m resolver.learn.fusion` trains 5 fold models
+  (about 7 minutes in all, resumes) and writes `data/learn/models/fusion.json`; pass it to the
+  gate with `--fusion`. The weights only work with the bi-encoder they name.
 - Gate: `uv run --group learn python -m resolver.learn.gate --label ... --model <path>`. It
   records each model in `docs/learning_gate.json` and refuses a fifth. It stops if today's system
   no longer scores 83 / 94 / 91 (a changed dev label or catalogue would do that).

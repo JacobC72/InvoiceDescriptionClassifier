@@ -541,3 +541,20 @@ Spend: $0 (total still $1.452). Test not touched.
 Tests: 307 passed, 3 xfailed; ruff, ruff format and mypy clean.
 Decided: nothing new; the approved gate was applied as written, and b3 without dense stays.
 Next: diagnose the 13 top-1 misses, then the user picks harder negatives, a cross-encoder or stop.
+
+## 2026-12-24 · Phase 7 part 3: top-1 misses diagnosed, learned fusion rejected by the gate
+Did: Diagnosed the 13 dev lines rules-only top-1 misses: beaten by a different range 8, the same
+range in another fire rating 2, another construction 1, another panel count 1, identical text 1.
+The fine-tuned model alone ranks the right text first on 8 of them; rank fusion outvotes it on
+all 8. Added `resolver.retrieve.fusion` (rank fusion moved there, plus `LinearFusion`: a learned
+weight per signal), `resolver.learn.fusion` (fits it on weak labels, with similarities from 5
+fold models so none are in-sample) and `--fusion` on the gate. The default ranking is unchanged:
+the gate's incumbent check still gave 83 / 94 / 91.
+Weak labels, cross-validated top-1: rank fusion 0.765, with the fine-tuned model 0.798, learned
+0.827. Gate (configuration 3, run once): **reject**. Rules-only top-1 83 -> 87 (+5 -1, p = 0.109,
+needs 0.05); b4 top-5 91 -> 94 and top-10 94 -> 94 pass. b4 top-1 86 -> 91 and rules-only top-5
+86 -> 94 also rose, but they aren't gate conditions and aren't claimed.
+Spend: $0 (total still $1.452). Test not touched.
+Tests: 317 passed, 3 xfailed; ruff, ruff format and mypy clean.
+Decided: configuration 3 is learned fusion (the user). The gate isn't changed after the result.
+Next: the retrain -> gate -> promote script; the user may decide on more dev labels (question 10).
