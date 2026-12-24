@@ -261,8 +261,10 @@ These need a decision (via `/replan` where they change the plan):
    when stage 2 adds the family router; no action needed now.
 10. **Confirm learned fusion on new labels?** It missed the gate with 5 fixed and 1 broken.
    96 lines give little power, and dev prompted the idea, so only new labelled lines can settle
-   it. Unlabelled dev-period gold items exist (155 of 250 are labelled). Label more, or leave
-   it as "not promoted"?
+   it. **Yes, but later** (the user, 24 Dec 2026): 95 of the 250 dev items are unlabelled.
+   Before labelling, agree how the new lines will be scored (weights frozen as they are, new
+   lines counted separately from the 96 that prompted the idea). New dev labels also change
+   the 83 / 94 / 91 that `resolver.learn.gate` checks, so finish part 4 first.
 
 ## Next task
 **Phase 7, part 4: the retrain -> gate -> promote script.** Dev only, $0.
