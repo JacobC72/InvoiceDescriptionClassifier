@@ -245,6 +245,7 @@ Estimates assume one person working part-time. Each phase ends with something de
 - [x] Training pairs (24 Dec 2026, `resolver.learn.pairs`; design in
       `docs/learning_loop.md`): early-period pipeline ASSIGNs as weak labels plus reviewer
       feedback, with hard negatives (same size, different range). Dev only evaluates.
+- [x] Bi-encoder (24 Dec 2026): fine-tuned and **not promoted** (rules-only top-1 83 -> 82 of 96).
 - [ ] Fine-tune a MiniLM-sized bi-encoder (MNRL) and cross-encoder **on CPU**. At a few thousand
       pairs this is minutes to an hour.
 - [ ] Before/after on the leaderboard; feedback endpoint data → retrain script; promotion

@@ -523,3 +523,21 @@ Tests: 294 passed, 3 xfailed; ruff, ruff format and mypy clean.
 Decided: weak labels + feedback for training, dev only evaluates; bi-encoder first; the
 three-condition promotion gate (all in PLAN.md).
 Next: phase 7, part 2: fine-tune the bi-encoder and run the gate.
+
+## 2026-12-24 · Phase 7 part 2: fine-tuned bi-encoder, rejected by the gate
+Did: `resolver.learn.train` now does real training: a held-out slice split by wording (61 of 405
+examples), a checkpoint per epoch with resume, and selection by MRR among all products of the right
+size. Added `SentenceTransformerEmbedder` (its name holds a hash of the weights), an `embedder`
+option on `LLMExtractMatcher`, and `resolver.learn.gate` (the three conditions, fixed/broken
+counts, LLM budget 0, a stop if today's system doesn't reproduce its numbers, at most 4
+configurations recorded in `docs/learning_gate.json`).
+Trained 2 learning rates x 4 epochs, about 1.4 min per epoch, 1.2 GB peak. Best on the held-out
+slice: 2e-5, epoch 1 (MRR 0.651 untuned -> 0.926); later epochs were no better.
+Gate, 96 dev lines, 0 fallbacks: untuned MiniLM **reject** (rules-only top-1 83 -> 76, +2 -9);
+fine-tuned **reject** (83 -> 82, +0 -1, p = 1.0; b4 top-5 91 -> 93 and top-10 94 -> 94 pass).
+Fine-tuning undid most of the harm of untuned embeddings but fixed none of the 13 top-1 misses.
+Checked resume on 48 rows: one epoch, then the same command with two continued from it.
+Spend: $0 (total still $1.452). Test not touched.
+Tests: 307 passed, 3 xfailed; ruff, ruff format and mypy clean.
+Decided: nothing new; the approved gate was applied as written, and b3 without dense stays.
+Next: diagnose the 13 top-1 misses, then the user picks harder negatives, a cross-encoder or stop.

@@ -209,7 +209,10 @@ file is the short operational view, and the two are kept consistent.
       door-sized lines (resolved as doors) are 21%
 - [x] Phase 7: learning-loop design approved, pairs builder (405 examples, 1,215 triples) and
       CPU smoke run (0.64 min for 299 triples, 1.1 GB peak; 24 Dec 2026)
-- [ ] Phase 7: fine-tune the bi-encoder and put it through the gate
+- [x] Phase 7: fine-tuned bi-encoder through the gate (24 Dec 2026): **not promoted**.
+      Rules-only top-1 83 -> 82 of 96 (untuned MiniLM: 76); b4 top-5 91 -> 93, top-10 94 -> 94.
+      2 of 4 dev configurations used
+- [ ] Phase 7: diagnose the top-1 misses, then decide: harder negatives, cross-encoder or stop
 - [ ] Phase 7: retrain → gate → promote script (manifest, ONNX export for the service)
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
@@ -251,29 +254,31 @@ These need a decision (via `/replan` where they change the plan):
    when stage 2 adds the family router; no action needed now.
 
 ## Next task
-**Phase 7, part 2: fine-tune the bi-encoder and run the gate (`docs/learning_loop.md`).**
-1. Extend `resolver.learn.train` from smoke run to real training: several epochs, a checkpoint
-   per epoch with resume, and a held-out slice of the weak labels (split by wording, so no
-   anchor is on both sides) for choosing epochs and learning rate.
-2. An `Embedder` for a sentence-transformers model, so `HybridMatcher` can use it. Its `name`
-   must include the model's hash: `cached_embeddings` keys catalogue vectors on the name, so
-   two trainings under one name would silently share vectors.
-3. `resolver.learn.gate`: the three gate conditions as a tested function, with paired
-   fixed/broken counts, run on dev at $0 (budget 0, cached extractions).
-4. Score untuned MiniLM as well, so a change of model isn't mistaken for a gain.
+**Phase 7, part 3: find out why top-1 didn't move, then decide on configuration 3.** Dev only, $0.
+1. Diagnose the 13 dev lines that rules-only top-1 misses (dev may be read): is the right code
+   beaten by the same range in another finish or glazing, by another range, or by a product with
+   identical text (which no embedding can separate)? Where does the fine-tuned model alone rank it?
+   Commit counts only.
+2. From that, propose one of these to the user, and wait for the answer:
+   (a) harder negatives (same range, other finish or glazing), as configuration 3;
+   (b) a cross-encoder over the top 20;
+   (c) stop, and build the retrain -> gate -> promote script with the honest "not promoted".
+3. Build the chosen option.
 
 Done when:
-1. Untuned and fine-tuned MiniLM are both compared with b3 without dense on dev, and every
-   configuration scored (≤ 4) is reported in `docs/learning_loop.md`.
-2. The gate has printed promote or reject, with its reasons. Reject is a valid result.
+1. The miss counts by cause are in `docs/learning_loop.md`, with the user's choice in Decisions.
+2. If (a) or (b): it went through `resolver.learn.gate` and is reported, promote or reject.
 3. `uv run pytest`, ruff and mypy clean. Budget: $0. Test isn't touched.
 
 Gotchas:
 - Phase 7: `uv sync --group learn` installs torch (0.8 GB). `uv run python -m
   resolver.learn.pairs` writes `data/learn/pairs.jsonl`; `uv run --group learn python -u -m
-  resolver.learn.train --limit 300` is the smoke run. Smoke loss fell to 0.11 in 20 steps: the
-  negatives may be easy. If the gate says no, harder ones (same range, other finish or
-  glazing) are the first thing to try.
+  resolver.learn.train` trains (about 1.4 min per epoch, resumes when re-run; `--limit 48
+  --epochs 1` is a smoke run). Checkpoints and `selection.json` are in `data/learn/models/`
+  (gitignored; fine-tuned weights can memorise invoice text, so never commit them).
+- Gate: `uv run --group learn python -m resolver.learn.gate --label ... --model <path>`. It
+  records each model in `docs/learning_gate.json` and refuses a fifth. It stops if today's system
+  no longer scores 83 / 94 / 91 (a changed dev label or catalogue would do that).
 - `query_text` leaves "mm" behind from "1981mm". It's frozen retrieval, so it stays; use
   `size_free_key` to compare wordings.
 - RAM is tight (7.6 GB, often < 1 GB free). Claude Code stops background jobs under memory
