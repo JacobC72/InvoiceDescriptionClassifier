@@ -17,6 +17,7 @@ from resolver.llm.extract import DoorExtraction, extract, merge
 from resolver.llm.judge import NONE, judge
 from resolver.llm.judge import PROMPT_VERSION as JUDGE_VERSION
 from resolver.normalise.parse import parse_line
+from resolver.retrieve.embeddings import Embedder
 from resolver.retrieve.hybrid import HybridMatcher
 
 LLM_FAILURES = (LLMError, BudgetExceededError, anthropic.APIError)
@@ -29,8 +30,13 @@ NONE_SCORE = 0.05
 class LLMExtractMatcher:
     name = "b4_llm_extract"
 
-    def __init__(self, catalogue: pd.DataFrame, llm: LLMClient | None = None) -> None:
-        self.hybrid = HybridMatcher(catalogue)
+    def __init__(
+        self,
+        catalogue: pd.DataFrame,
+        llm: LLMClient | None = None,
+        embedder: Embedder | None = None,
+    ) -> None:
+        self.hybrid = HybridMatcher(catalogue, embedder)
         self.llm = llm or LLMClient()
         self.vocabulary = tuple(sorted(catalogue["range_name"].dropna().unique()))
         self.fallbacks = 0

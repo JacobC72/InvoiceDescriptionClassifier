@@ -98,12 +98,16 @@ def combine(weak: Iterable[Example], feedback: Iterable[Example]) -> list[Exampl
     return [e for e in chosen.values() if e.code is not None]
 
 
+def wording(query: str) -> str:
+    """A `query_text` without units or punctuation. `query_text` drops the digits but leaves
+    the "mm" of "1981mm", so two lines that differ only in how the size is written would
+    otherwise look different."""
+    return " ".join(w for w in re.findall(r"[a-z0-9]+", query) if w not in SIZE_WORDS)
+
+
 def size_free_key(text: str) -> str:
-    """The line's wording without sizes, units or punctuation. `query_text` drops the digits
-    but leaves the "mm" of "1981mm", so two lines that differ only in how the size is
-    written would otherwise look different."""
-    words = re.findall(r"[a-z0-9]+", query_text(parse_line(text)))
-    return " ".join(w for w in words if w not in SIZE_WORDS)
+    """An invoice line's wording without sizes, units or punctuation."""
+    return wording(query_text(parse_line(text)))
 
 
 class GoldFilter:

@@ -1,6 +1,7 @@
 # Learning loop: design (phase 7)
 
-_Status: **approved** by the user, 24 Dec 2026; pairs built the same day (section 3)._
+_Status: **approved** by the user, 24 Dec 2026; pairs built the same day (section 3). First
+fine-tuned bi-encoder: **not promoted** (section 8)._
 _Counts only; no invoice text._
 
 Goal: fine-tune a small model on CPU, and build a retrain → gate → promote loop that can say
@@ -126,3 +127,45 @@ a gain from fine-tuning.
 1. Training data: **B**, with the time cut-off and near-copy filter.
 2. Model order: **bi-encoder first**, cross-encoder only if there's room left.
 3. Gate: the three conditions in section 5.
+
+## 8. Results: bi-encoder, first round (24 Dec 2026)
+
+**Not promoted.** Two of the four dev configurations are used. Full counts are in
+[`learning_gate.json`](learning_gate.json), written by `resolver.learn.gate`.
+
+Correct code in the first k, on the 96 dev lines with a code (fixed / broken against today):
+
+| Path | k | Today, no dense | MiniLM untuned | MiniLM fine-tuned |
+|---|--:|--:|--:|--:|
+| Rules only | **1** | **83** | **76** (+2 / -9) | **82** (+0 / -1) |
+| Rules only | 5 | 86 | 89 (+4 / -1) | 89 (+3 / -0) |
+| Rules only | 10 | 90 | 90 (+2 / -2) | 92 (+2 / -0) |
+| Rules only | 20 | 93 | 95 (+2 / -0) | 96 (+3 / -0) |
+| b4 (LLM extraction) | 1 | 86 | 80 (+3 / -9) | 88 (+2 / -0) |
+| b4 | 5 | 91 | 93 (+2 / -0) | 93 (+2 / -0) |
+| b4 | 10 | 94 | 95 (+1 / -0) | 94 (+0 / -0) |
+
+| Gate condition | Untuned | Fine-tuned |
+|---|---|---|
+| Rules-only top-1 improves, p <= 0.05 | fail (p = 0.994) | fail (p = 1.000) |
+| b4 top-10 loses at most 1 line | pass | pass |
+| b4 top-5 doesn't drop | pass | pass |
+
+- Fine-tuning recovered 6 of the 7 lines that adding untuned MiniLM costs at rules-only top-1,
+  but none of the 13 lines today's system misses there became right.
+- The small gains deeper in the list (2 or 3 lines) aren't what the gate tests, and are too few
+  to claim.
+
+**Choosing the checkpoint.** 344 examples for training (1,032 triples) and 61 held out, split by
+wording. Each checkpoint ranked all products of the right size, with the embedding alone:
+
+| Learning rate | Untuned | Epoch 1 | Epoch 2 | Epoch 3 | Epoch 4 |
+|---|--:|--:|--:|--:|--:|
+| 2e-5, MRR | 0.651 | **0.926** | 0.892 | 0.914 | 0.916 |
+| 5e-5, MRR | 0.651 | 0.919 | 0.908 | 0.916 | 0.908 |
+
+Everything after epoch 1 is within noise on 61 lines, while the training loss kept falling
+(0.24 to 0.06). So more epochs aren't the lever; easy negatives are a possible cause, not a
+tested one. These scores are agreement with weak labels (section 4), not accuracy.
+
+An epoch took about 1.4 minutes and peaked at 1.2 GB working set.
