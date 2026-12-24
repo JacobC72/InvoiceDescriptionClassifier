@@ -1732,6 +1732,11 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+learn = [
+    { name = "psutil" },
+    { name = "sentence-transformers" },
+    { name = "torch" },
+]
 notebooks = [
     { name = "ipykernel" },
     { name = "matplotlib" },
@@ -1784,6 +1789,11 @@ dev = [
     { name = "pre-commit", specifier = ">=3.8" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.6" },
+]
+learn = [
+    { name = "psutil", specifier = ">=6.0" },
+    { name = "sentence-transformers", specifier = ">=6.1.0" },
+    { name = "torch", specifier = ">=2.14.1" },
 ]
 notebooks = [
     { name = "ipykernel", specifier = ">=7.4.0" },

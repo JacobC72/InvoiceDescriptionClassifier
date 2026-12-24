@@ -49,6 +49,12 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.6",
 ]
+# CPU fine-tuning (phase 7). Never in the service image or CI.
+learn = [
+    "psutil>=6.0",
+    "sentence-transformers>=6.1.0",
+    "torch>=2.14.1",
+]
 notebooks = [
     "ipykernel>=7.4.0",
     "matplotlib>=3.11.2",
@@ -89,6 +95,6 @@ files = ["src", "tests"]
 exclude = ["^legacy/"]
 
 [[tool.mypy.overrides]]
-module = ["legacy.*", "rapidfuzz.*", "mlflow", "mlflow.*", "sklearn.*"]
+module = ["legacy.*", "rapidfuzz.*", "mlflow", "mlflow.*", "sklearn.*", "torch", "torch.*", "sentence_transformers", "psutil"]
 ignore_missing_imports = true
 follow_imports = "skip"

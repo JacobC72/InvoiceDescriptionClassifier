@@ -242,9 +242,9 @@ Estimates assume one person working part-time. Each phase ends with something de
 - **Exit:** `docker compose up` → working demo; CI regression gate is active.
 
 ### Phase 7 — Learning loop (CPU fine-tuning) (3–4 days)
-- [ ] Training pairs: gold dev labels, plus high-confidence pipeline outputs as weak labels
-      (or Claude Code-assisted labels during development), plus hard negatives (same size,
-      different range).
+- [x] Training pairs (24 Dec 2026, `resolver.learn.pairs`; design in
+      `docs/learning_loop.md`): early-period pipeline ASSIGNs as weak labels plus reviewer
+      feedback, with hard negatives (same size, different range). Dev only evaluates.
 - [ ] Fine-tune a MiniLM-sized bi-encoder (MNRL) and cross-encoder **on CPU**. At a few thousand
       pairs this is minutes to an hour.
 - [ ] Before/after on the leaderboard; feedback endpoint data → retrain script; promotion
