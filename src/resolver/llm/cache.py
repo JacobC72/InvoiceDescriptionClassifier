@@ -11,6 +11,7 @@ re-run can still report the pipeline's true cost and latency per line.
 import hashlib
 import json
 import sqlite3
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,7 +30,10 @@ class CachedResponse:
 class ResponseCache:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(path)
+        # Usable from any thread (the HTTP service answers on a thread pool); the lock keeps
+        # one statement at a time on the shared connection.
+        self._db = sqlite3.connect(path, check_same_thread=False)
+        self._lock = threading.Lock()
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
         )
@@ -39,15 +43,16 @@ class ResponseCache:
                 self._db.execute(f"ALTER TABLE responses ADD COLUMN {column} REAL DEFAULT 0")
 
     def get(self, key: str) -> CachedResponse | None:
-        row = self._db.execute(
-            "SELECT value, cost_usd, latency_s FROM responses WHERE key = ?", (key,)
-        ).fetchone()
+        with self._lock:
+            row = self._db.execute(
+                "SELECT value, cost_usd, latency_s FROM responses WHERE key = ?", (key,)
+            ).fetchone()
         if row is None:
             return None
         return CachedResponse(str(row[0]), float(row[1] or 0.0), float(row[2] or 0.0))
 
     def put(self, key: str, value: str, cost_usd: float = 0.0, latency_s: float = 0.0) -> None:
-        with self._db:
+        with self._lock, self._db:
             self._db.execute(
                 "INSERT OR REPLACE INTO responses (key, value, cost_usd, latency_s) "
                 "VALUES (?, ?, ?, ?)",
@@ -55,4 +60,5 @@ class ResponseCache:
             )
 
     def __len__(self) -> int:
-        return int(self._db.execute("SELECT COUNT(*) FROM responses").fetchone()[0])
+        with self._lock:
+            return int(self._db.execute("SELECT COUNT(*) FROM responses").fetchone()[0])

@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -123,6 +124,15 @@ def test_cache_migrates_a_pre_cost_database(tmp_path: Path) -> None:
     conn.close()
     hit = ResponseCache(db).get("k")
     assert hit == CachedResponse("v", 0.0, 0.0)
+
+
+def test_cache_works_from_other_threads(tmp_path: Path) -> None:
+    # The HTTP service answers on a thread pool, not the thread that opened the cache.
+    cache = ResponseCache(tmp_path / "c.sqlite")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda i: cache.put(f"k{i}", "v"), range(20)))
+        hits = list(pool.map(lambda i: cache.get(f"k{i}"), range(20)))
+    assert len(cache) == 20 and all(h is not None for h in hits)
 
 
 def test_uncached_latency_swaps_live_wait_for_stored_wait() -> None:
