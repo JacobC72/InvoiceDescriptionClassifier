@@ -68,6 +68,7 @@ function feedbackControls(line, result) {
         line_id: line.id,
         chosen_code: code,
         decision_shown: result.decision,
+        code_shown: result.code,
       });
       status.className = "saved";
       status.textContent = code ? `Saved: ${code}` : "Saved: none fits";

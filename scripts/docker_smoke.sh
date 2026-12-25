@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Smoke-test a built service image, at $0 (LLM budget 0, no API key):
-#   1. the image holds only the service: no invoice data, empty cache and feedback dirs;
+#   1. the image holds only the service: no invoice data, empty cache, feedback and monitoring dirs;
 #   2. the container starts and /healthz answers with the versions;
-#   3. one synthetic line resolves (rules-only, marked fallback).
+#   3. one synthetic line resolves (rules-only, marked fallback) and shows up in /v1/metrics.
 #
 #   docker build -t invoice-resolver:ci . && bash scripts/docker_smoke.sh invoice-resolver:ci
 set -euo pipefail
@@ -19,8 +19,8 @@ actual=$(in_image 'cd /app && ls -A | sort | tr "\n" " "' | sed 's/ $//')
 [ "$actual" = "$expected" ] || fail "/app holds '$actual', expected '$expected'"
 catalogue=$(in_image 'ls -A /app/catalogue | sort | tr "\n" " "' | sed 's/ $//')
 [ "$catalogue" = "catalogue_v1.csv manifest.json" ] || fail "catalogue/ holds '$catalogue'"
-leftovers=$(in_image 'ls -A /app/.cache/llm /app/data/feedback | grep -v ":$" | grep -v "^$" || true')
-[ -z "$leftovers" ] || fail "cache or feedback dir not empty: $leftovers"
+leftovers=$(in_image 'ls -A /app/.cache/llm /app/data/feedback /app/data/monitoring | grep -v ":$" | grep -v "^$" || true')
+[ -z "$leftovers" ] || fail "cache, feedback or monitoring dir not empty: $leftovers"
 in_image 'test "$(id -u)" != 0' || fail "runs as root"
 
 echo "2. start and /healthz"
@@ -43,5 +43,7 @@ result=$(curl -fsS -X POST -H 'Content-Type: application/json' -d "$body" \
 echo "$result" | grep -q '"id":"s1"' || fail "resolve: $result"
 echo "$result" | grep -q '"fallback":true' || fail "expected a rules-only answer: $result"
 echo "$result" | grep -q '"judge_prompt"' || fail "no versions in response: $result"
+metrics=$(curl -fsS "http://127.0.0.1:$PORT/v1/metrics") || fail "/v1/metrics failed"
+echo "$metrics" | grep -q '"lines":1,' || fail "the line isn't in the metrics: $metrics"
 
 echo "OK: $IMAGE passed the smoke test"

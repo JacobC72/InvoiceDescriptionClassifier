@@ -70,7 +70,14 @@ allowlist, so no invoice data goes in). It answers rules-only at $0 by default. 
 LLM stages, set `ANTHROPIC_API_KEY` and `RESOLVER_LLM_BUDGET_PER_RUN_USD` (e.g. `0.50`) in
 your shell or `.env`. The project's LLM cache and spend ledger (`.cache/llm`) and reviewer
 feedback (`data/feedback`) are bind-mounted, so the total budget cap counts container runs
-too. CI builds the image and runs `scripts/docker_smoke.sh` against it.
+too. So are the monitoring records (`data/monitoring`). CI builds the image and runs `scripts/docker_smoke.sh` against it.
+
+## Monitoring
+
+`/metrics` shows ASSIGN / REVIEW / NO_MATCH rates, how often reviewers override an assigned
+code, judge confidence, fallbacks, LLM cost and latency (JSON at `/v1/metrics?days=30`). The
+service writes one record per resolved line to `data/monitoring/` (gitignored). A record holds
+no invoice text, line ids or product codes.
 
 ## Repository layout
 

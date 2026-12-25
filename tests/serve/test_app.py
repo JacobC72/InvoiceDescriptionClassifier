@@ -62,7 +62,11 @@ def catalogue() -> pd.DataFrame:
 
 
 def make_client(resolver: Resolver, tmp_path: Path) -> Iterator[TestClient]:
-    app = create_app(resolver, feedback_path=tmp_path / "feedback.jsonl")
+    app = create_app(
+        resolver,
+        feedback_path=tmp_path / "feedback.jsonl",
+        monitor_path=tmp_path / "monitoring" / "resolutions.jsonl",
+    )
     with TestClient(app) as client:  # `with` runs the startup (lifespan) hook
         yield client
 
@@ -221,7 +225,8 @@ def test_page_script_calls_the_real_endpoints(client: TestClient) -> None:
 
 
 def test_page_never_parses_invoice_text_as_html(client: TestClient) -> None:
-    # A line holding markup must stay text: the script builds nodes with textContent only.
-    js = client.get("/static/app.js").text
-    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
-        assert sink not in js
+    # A line holding markup must stay text: the scripts build nodes with textContent only.
+    for script in ("app.js", "metrics.js"):
+        js = client.get(f"/static/{script}").text
+        for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+            assert sink not in js

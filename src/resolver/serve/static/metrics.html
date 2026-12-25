@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resolver metrics</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Resolver metrics</h1>
+    <p class="muted">Every line this service has resolved, with no invoice text stored.
+      <a href="/">Back to the reviewer page</a></p>
+  </header>
+
+  <div class="row">
+    <label for="days" class="inline">Period</label>
+    <select id="days">
+      <option value="7">Last 7 days</option>
+      <option value="30" selected>Last 30 days</option>
+      <option value="">All time</option>
+    </select>
+    <span id="status" class="muted" role="status"></span>
+  </div>
+
+  <div id="metrics"></div>
+</main>
+<script src="/static/metrics.js"></script>
+</body>
+</html>

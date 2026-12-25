@@ -75,6 +75,12 @@ class Feedback(BaseModel):
     chosen_code: str | None
     line_id: str | None = Field(default=None, max_length=200)
     decision_shown: Decision | None = None
+    code_shown: str | None = Field(
+        default=None,
+        max_length=100,
+        description="The code shown for an ASSIGN line. Without it, a confirmed code and a "
+        "changed one look the same.",
+    )
     reviewer: str | None = Field(default=None, max_length=100)
 
 

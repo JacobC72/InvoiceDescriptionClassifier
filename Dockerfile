@@ -5,8 +5,8 @@
 #
 # Only src/, the catalogue and the lock file go in (.dockerignore is an allowlist), so no
 # invoice data can reach the image. The project is installed editable from /app/src, so
-# the paths the code derives from its own location (catalogue/, .cache/llm, data/feedback)
-# resolve under /app.
+# the paths the code derives from its own location (catalogue/, .cache/llm, data/feedback,
+# data/monitoring) resolve under /app.
 
 FROM python:3.13-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.10.6 /uv /usr/local/bin/uv
@@ -31,9 +31,9 @@ COPY --from=builder /app/.venv ./.venv
 COPY --from=builder /app/src ./src
 COPY pyproject.toml ./
 COPY catalogue ./catalogue
-# Mount points for the LLM cache + spend ledger and reviewer feedback (bind-mounted by
-# docker-compose.yml so the project's $4 cap sees every run).
-RUN mkdir -p .cache/llm data/feedback && chown -R resolver:resolver .cache data
+# Mount points for the LLM cache + spend ledger, reviewer feedback and monitoring records
+# (bind-mounted by docker-compose.yml so the project's $4 cap sees every run).
+RUN mkdir -p .cache/llm data/feedback data/monitoring && chown -R resolver:resolver .cache data
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1
 USER resolver

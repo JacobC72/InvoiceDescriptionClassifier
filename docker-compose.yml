@@ -5,7 +5,8 @@
 #
 # Bind mounts, not named volumes: the container shares the project's LLM cache and spend
 # ledger (so the $4 project cap counts every run, and cached lines cost nothing) and writes
-# reviewer feedback where the phase 7 learning loop reads it.
+# reviewer feedback where the phase 7 learning loop reads it. Monitoring records (/metrics)
+# survive a rebuilt container the same way.
 services:
   resolver:
     build: .
@@ -19,3 +20,4 @@ services:
     volumes:
       - ./.cache/llm:/app/.cache/llm
       - ./data/feedback:/app/data/feedback
+      - ./data/monitoring:/app/data/monitoring

@@ -13,6 +13,7 @@ ledger on every paid call, so it holds across restarts.
 
 import json
 import threading
+import time
 from pathlib import Path
 from typing import cast
 
@@ -25,6 +26,7 @@ from resolver.decide.policy import DEFAULT_POLICY, Decision, Policy
 from resolver.llm.client import LLMClient
 from resolver.llm.extract import PROMPT_VERSION as EXTRACT_VERSION
 from resolver.llm.matchers import LLMJudgeMatcher
+from resolver.serve.monitor import Trace
 from resolver.serve.schemas import Candidate, Confidence, LineResult, Versions
 
 NO_JUDGE_SCORE = 0.0  # below every pick and below NONE: the policy can't ASSIGN it
@@ -74,8 +76,17 @@ class Resolver:
         return self.matcher.llm.budget.run_cap
 
     def resolve(self, text: str, line_id: str | None = None) -> LineResult:
+        return self.resolve_traced(text, line_id)[0]
+
+    def resolve_traced(self, text: str, line_id: str | None = None) -> tuple[LineResult, Trace]:
+        """The answer, plus what it took. The service records the trace; the backfill calls
+        resolve(), so batch runs stay out of the service's metrics."""
         m = self.matcher
+        llm = m.llm
         with self._lock:
+            start = time.perf_counter()
+            calls, hits = llm.calls, llm.cache_hits
+            spend, cost = llm.budget.run_spend, llm.pipeline_cost_usd
             judge_fails, extract_fails = m.fallbacks, m.base.fallbacks
             try:
                 ranked = m.rank(text, k=20)
@@ -86,12 +97,20 @@ class Resolver:
                 m.forget(text)
             judge_failed = m.fallbacks > judge_fails
             fallback = judge_failed or m.base.fallbacks > extract_fails
+            trace = Trace(
+                retrieval_score=retrieval,
+                latency_s=time.perf_counter() - start,
+                llm_calls=llm.calls - calls,
+                llm_cache_hits=llm.cache_hits - hits,
+                spend_usd=llm.budget.run_spend - spend,
+                pipeline_cost_usd=llm.pipeline_cost_usd - cost,
+            )
 
         judge_ran = bool(ranked) and not judge_failed
         judge_score = ranked[0].score if judge_ran else NO_JUDGE_SCORE
         decision = self.policy.decide(judge_score, retrieval)
         code = ranked[0].code if decision == Decision.ASSIGN else None
-        return LineResult(
+        result = LineResult(
             id=line_id,
             decision=decision,
             code=code,
@@ -108,3 +127,4 @@ class Resolver:
             is_door=extraction.is_door if extraction else None,
             external=extraction.external if extraction else None,
         )
+        return result, trace
