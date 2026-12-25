@@ -273,8 +273,9 @@ as separate versions, each with its own before/after numbers:
   Report coverage and accuracy before and after.
 
 ### Phase 8 — Monitoring & write-up (1–2 days)
-- [ ] Structured logging + tracing; a metrics page (ASSIGN / REVIEW / NO_MATCH rates,
-      reviewer override rate, confidence histogram, cost).
+- [x] Structured logging + tracing; a metrics page (ASSIGN / REVIEW / NO_MATCH rates,
+      reviewer override rate, confidence histogram, cost): `resolver.serve.monitor`, `/metrics`
+      (25 Dec 2026). One record per line with cost and timing; no separate tracing system.
 - [ ] Simulated drift test: hold out one supplier range, add it later, and show the
       NO_MATCH spike and recovery after the catalogue update.
 - [ ] `docs/results.md` final; README architecture diagram; a "v1 → v2: what I learned" section.

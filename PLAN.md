@@ -178,6 +178,14 @@ file is the short operational view, and the two are kept consistent.
 - **Promoted files are an ONNX export within 1e-5 of torch, and have to pass the gate
   themselves** (24 Dec 2026). They stay in `data/learn/promoted/`, never committed. Reason: what
   gets used is the export, and fine-tuned weights can memorise invoice text.
+- **Monitoring records hold nothing a caller typed** (25 Dec 2026, the user approved). No text,
+  line id (the caller sets it), product codes (one may be typed in the line) or error messages.
+  They're in `data/monitoring/` (gitignored, bind-mounted for Docker). A test pins the field
+  list. Reason: the "no invoice text" rule has to hold for logs too.
+- **Override rate = reviewed ASSIGN lines whose shown code was changed or rejected** (25 Dec
+  2026, the user approved). Feedback now carries `code_shown`; ASSIGN feedback without it counts
+  as unknown. A rate with no data is null, never 0. The backfill writes no records, so batch runs
+  don't skew the service's metrics.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -236,7 +244,9 @@ file is the short operational view, and the two are kept consistent.
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
       unless that answer arrives early.
-- [ ] Phase 8: monitoring, drift test, write-up
+- [x] Phase 8: monitoring (`resolver.serve.monitor`, `/metrics`, `/v1/metrics`; 25 Dec 2026)
+- [ ] Phase 8: simulated drift test (hold out one range, add it back)
+- [ ] Phase 8: write-up
 - [ ] Pre-publication checklist (`docs/03_plan.md` §6)
 
 ## Open questions from the labelling notes (dev only)
@@ -280,25 +290,36 @@ These need a decision (via `/replan` where they change the plan):
    whenever the user wants to label.
 
 ## Next task
-**Phase 8, part 1: monitoring.** $0. (If the user would rather label the 95 remaining dev items
-first, open question 10 comes before this: agree the scoring rules, then label.)
-1. Structured logs from the service: one record per resolved line with the decision, judge
-   confidence, fallback flag, versions, cost and latency. Never the invoice text.
-2. A metrics page on the service: ASSIGN / REVIEW / NO_MATCH rates, reviewer override rate (from
-   feedback's `decision_shown` and chosen code), confidence histogram, fallbacks and LLM cost.
-3. Plan it first and show the user: where the records live (gitignored, and bind-mounted for
-   Docker like `data/feedback`), and what the page shows when there's no feedback yet.
+**Phase 8, part 2: the simulated drift test.** Hold one supplier range out of the catalogue,
+resolve lines, then add it back: NO_MATCH should spike and recover. (If the user would rather
+label the 95 remaining dev items first, open question 10 comes before this: agree the scoring
+rules, then label.)
+1. Plan it first and show the user: which range, which lines, and the cost. Holding a range out
+   changes the judge's shortlist, so those answers aren't cached and cost money (about $0.57 per
+   1k lines on the test run). Rules-only is $0 but never ASSIGNs, so it can't show the full effect.
+2. Use non-gold backfill lines (`gold_split` is null). Ely is the largest range, 25.8% of
+   assigned lines, so it would show the clearest spike.
+3. Write the records to a scratch folder, never `data/monitoring/`, and reuse
+   `resolver.serve.monitor` for the rates.
+4. Report the wrong ASSIGNs too: how many held-out lines got another range's code. That failure
+   is worse than NO_MATCH, and the NO_MATCH rate alone would hide it.
 
 Done when:
-1. Resolving lines through the API changes the metrics, checked by tests with the fake LLM and
-   once in a browser with the server at budget 0.
-2. A test shows that no invoice text reaches the logs or the metrics.
-3. `uv run pytest`, ruff and mypy clean. Budget: $0. Test isn't touched.
+1. One command produces before / held out / added back rates, with synthetic tests using the fake LLM.
+2. The result (aggregates only, no invoice text) is in `docs/`, including a missing or weak
+   spike if that's what happens.
+3. `uv run pytest`, ruff and mypy clean. Spend stays within what the user approved. Test isn't
+   touched, and the frozen catalogue v1 files don't change.
 
-After it: the simulated drift test (hold out one range, add it back), then the write-up
-(`docs/03_plan.md`, phase 8).
+After it: the write-up (`docs/03_plan.md`, phase 8).
 
 Gotchas:
+- Monitoring: `create_app(resolver, feedback_path, monitor_path)`: tests must pass both paths, or
+  they write to the real `data/`. `Resolver.resolve_traced` returns the answer and its cost and
+  timing; only the app records it. Delete records made while testing by hand, as with feedback.
+- `/metrics` was checked in headless Edge at budget 0 (`msedge --headless --screenshot=...`),
+  because the Chrome extension wasn't connected.
+- `scripts/docker_smoke.sh` uses port 8765; if a local server holds it, run with `PORT=8799`.
 - Phase 7: `uv sync --group learn` installs torch (0.8 GB). `uv run python -m
   resolver.learn.pairs` writes `data/learn/pairs.jsonl`; `uv run --group learn python -u -m
   resolver.learn.train` trains (about 1.4 min per epoch, resumes when re-run; `--limit 48

@@ -579,3 +579,21 @@ Tests: 332 passed, 3 xfailed; ruff, ruff format and mypy clean.
 Decided: a promotion doesn't reach the service until τ_review is re-chosen; an unrecorded model
 needs `--new-configuration` (both approved by the user).
 Next: phase 8, part 1: monitoring (or the 95 unlabelled dev items first, if the user prefers).
+
+## 2026-12-25 · Phase 8 part 1: monitoring
+Did: Added `resolver.serve.monitor`: one record per line the service resolves
+(`data/monitoring/resolutions.jsonl`) and the metrics over records and feedback, at
+`GET /v1/metrics?days=` and on a page at `GET /metrics`. `Resolver.resolve_traced` returns the
+answer with its cost, LLM calls, cache hits and time; `resolve()` is unchanged for the backfill.
+Feedback gained `code_shown`: the old records couldn't tell a confirmed ASSIGN from a changed one,
+so there was no override rate to compute. Docker got a `data/monitoring` bind mount, and the smoke
+script checks the folder is empty and that a resolved line shows up in the metrics.
+Checked live with the server at budget 0: the empty page says "No lines resolved yet"; after 3
+synthetic lines and 3 feedback records it showed 1 REVIEW, 2 NO_MATCH, 100% fallbacks and a 50%
+override rate. That was headless Edge with the API called by curl (the Chrome extension wasn't
+connected), so the period menu and the reviewer page's buttons weren't clicked. All test records
+were deleted. The image was built and passed `scripts/docker_smoke.sh`.
+Spend: $0 (total still $1.452). Test not touched.
+Tests: 347 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
+Decided: records hold nothing a caller typed; how the override rate is defined (both in PLAN.md).
+Next: phase 8, part 2: the simulated drift test (plan and cost to the user first).
