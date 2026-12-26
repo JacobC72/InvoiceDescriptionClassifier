@@ -597,3 +597,19 @@ Spend: $0 (total still $1.452). Test not touched.
 Tests: 347 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
 Decided: records hold nothing a caller typed; how the override rate is defined (both in PLAN.md).
 Next: phase 8, part 2: the simulated drift test (plan and cost to the user first).
+
+## 2026-12-26 · Phase 8 part 2: simulated drift test
+Did: Added `resolver.analytics.drift` (`--dry-run`, `--cap`), which writes `docs/drift_test.md`. The 8
+Ely ranges (158 variants) are held out for 2022 H1 and added back; rates come from the monitoring
+code, and the held-out lines are compared with their own full-catalogue answers. Four workers share
+the cap ($0.05 each), so `BudgetGuard` now locks the ledger file across the process.
+Result (236 non-gold lines): NO_MATCH 35.6% -> 63.1%, against 21-41% in normal quarters; ASSIGN 58.9%
+-> 29.7%. Of 82 Ely lines, 66 went to NO_MATCH, 2 to REVIEW and **14 to another range's code** (12
+Eton, 2 Eindhoven; 8 high and 6 medium confidence). 7 of the other 154 changed (4.5%, about judge
+noise). The recovery is exact by construction (cached answers). On all 14 the extraction had read
+"Ely" and reported it as not in the catalogue; on none of the other 56 assigned lines.
+Spend: $0.080 of an approved $0.20 (total $1.533). A re-run with a $0 cap gave the same report. Test
+not touched, no labels read, catalogue v1 unchanged.
+Tests: 355 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
+Decided: none. Whether to use the missing-range flag is open question 11.
+Next: phase 8, part 3: the write-up, after asking the user about question 11.

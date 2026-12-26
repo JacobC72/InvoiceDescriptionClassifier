@@ -276,8 +276,8 @@ as separate versions, each with its own before/after numbers:
 - [x] Structured logging + tracing; a metrics page (ASSIGN / REVIEW / NO_MATCH rates,
       reviewer override rate, confidence histogram, cost): `resolver.serve.monitor`, `/metrics`
       (25 Dec 2026). One record per line with cost and timing; no separate tracing system.
-- [ ] Simulated drift test: hold out one supplier range, add it later, and show the
-      NO_MATCH spike and recovery after the catalogue update.
+- [x] Simulated drift test: hold out one supplier range, add it later, and show the
+      NO_MATCH spike and recovery after the catalogue update (26 Dec 2026, `docs/drift_test.md`).
 - [ ] `docs/results.md` final; README architecture diagram; a "v1 → v2: what I learned" section.
 
 **Total:** about 18–25 days of focused work for phases 0–8, all on CPU at about £0. Phase 9

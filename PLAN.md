@@ -245,7 +245,9 @@ file is the short operational view, and the two are kept consistent.
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
       unless that answer arrives early.
 - [x] Phase 8: monitoring (`resolver.serve.monitor`, `/metrics`, `/v1/metrics`; 25 Dec 2026)
-- [ ] Phase 8: simulated drift test (hold out one range, add it back)
+- [x] Phase 8: simulated drift test (`resolver.analytics.drift`, `docs/drift_test.md`; 26 Dec 2026,
+      $0.080): without Ely, NO_MATCH goes 35.6% -> 63.1% on the same lines (normal quarters
+      21-41%), and 14 of 82 Ely lines are assigned to another range
 - [ ] Phase 8: write-up
 - [ ] Pre-publication checklist (`docs/03_plan.md` §6)
 
@@ -289,31 +291,40 @@ These need a decision (via `/replan` where they change the plan):
    the 83 / 94 / 91 that `resolver.learn.gate` checks. Part 4 is done, so this can start
    whenever the user wants to label.
 
+11. **Hold back a line whose named range isn't in the catalogue?** In the drift test the extraction
+   flagged this on all 14 wrong ASSIGNs and on none of the other 56 (`range_name` set,
+   `range_in_vocabulary` false), but nothing uses it. Sending such lines to REVIEW would change the
+   frozen policy, so it needs `/replan` and a check on dev, which is $0 from cached answers. It
+   comes from the drift test, not from test, so benchmark rule (e) doesn't apply. The flag could
+   also go in the monitoring records as a direct "missing range" signal. User's call.
+
 ## Next task
-**Phase 8, part 2: the simulated drift test.** Hold one supplier range out of the catalogue,
-resolve lines, then add it back: NO_MATCH should spike and recover. (If the user would rather
-label the 95 remaining dev items first, open question 10 comes before this: agree the scoring
-rules, then label.)
-1. Plan it first and show the user: which range, which lines, and the cost. Holding a range out
-   changes the judge's shortlist, so those answers aren't cached and cost money (about $0.57 per
-   1k lines on the test run). Rules-only is $0 but never ASSIGNs, so it can't show the full effect.
-2. Use non-gold backfill lines (`gold_split` is null). Ely is the largest range, 25.8% of
-   assigned lines, so it would show the clearest spike.
-3. Write the records to a scratch folder, never `data/monitoring/`, and reuse
-   `resolver.serve.monitor` for the rates.
-4. Report the wrong ASSIGNs too: how many held-out lines got another range's code. That failure
-   is worse than NO_MATCH, and the NO_MATCH rate alone would hide it.
+**Phase 8, part 3: the write-up.** $0. (Two things could come first if the user prefers: open
+question 11, which may change the pipeline the write-up describes, or labelling the 95 dev items,
+open question 10.) Ask the user about question 11 before starting.
+1. `docs/results.md`: final version, linking the calibration, learning-loop and drift results.
+2. README: an architecture diagram, the headline result, and a "v1 to v2: what I learned"
+   section. The example at the top shows "p=0.97", which the system doesn't output: fix it.
+3. Say plainly what didn't work: the 98% precision target was missed on test, nothing in phase 7
+   was promoted, and the drift test found confident wrong codes.
+4. Show the user an outline first.
 
 Done when:
-1. One command produces before / held out / added back rates, with synthetic tests using the fake LLM.
-2. The result (aggregates only, no invoice text) is in `docs/`, including a missing or weak
-   spike if that's what happens.
-3. `uv run pytest`, ruff and mypy clean. Spend stays within what the user approved. Test isn't
-   touched, and the frozen catalogue v1 files don't change.
+1. Every number in the README and `docs/results.md` matches its source file.
+2. A reader who doesn't know the project can tell from the README what it does, how well, and
+   its limits.
+3. No invoice text is committed; `uv run pytest`, ruff and mypy are clean. Test isn't touched.
 
-After it: the write-up (`docs/03_plan.md`, phase 8).
+After it: the pre-publication checklist (`docs/03_plan.md` §6).
 
 Gotchas:
+- Drift test: `uv run python -m resolver.analytics.drift [--dry-run]`. A re-run is $0 (cached) and
+  keeps the hand-written notes below the marker in `docs/drift_test.md`. Changing the catalogue's
+  range names changes the extraction prompt, so every line has to be paid for again.
+- Scripts outside the repo that import `resolver.analytics` or `resolver.gold.sample` need
+  `PYTHONPATH=.` (they import `legacy`).
+- Tests: run core, `tests/serve tests/analytics` and `tests/learn` as parts. Don't overlap
+  them with mypy or `tests/learn`: with little RAM, 30 s parts took 2-3 minutes.
 - Monitoring: `create_app(resolver, feedback_path, monitor_path)`: tests must pass both paths, or
   they write to the real `data/`. `Resolver.resolve_traced` returns the answer and its cost and
   timing; only the app records it. Delete records made while testing by hand, as with feedback.
@@ -367,9 +378,8 @@ Gotchas:
   app needs `uv sync --group tools` (Streamlit), as plain `uv sync` removes it. After
   moving the folder, run `uv run pre-commit install` or commits fail with "pre-commit not
   found".
-- Spend is $1.452 of the $4 cap ($1 per run by default). The backfill cost $0.880, the test
-  run $0.087. The Anthropic
-  Console is ground truth (one ~$0.0004 call from the first paid run isn't in the ledger).
+- Spend is $1.533 of the $4 cap ($1 per run by default). The backfill cost $0.880, the test
+  run $0.087, the drift test $0.080. The Anthropic Console is ground truth (one ~$0.0004 call from the first paid run isn't in the ledger).
 - Judge noise: the pick changes on 8 of 155 dev lines between runs, so a difference worth
   less than ~5% of lines is noise.
 - Cache tags: `LLMJudgeMatcher(cache_tag=...)` re-asks the judge without touching the
