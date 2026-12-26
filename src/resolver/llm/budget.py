@@ -7,6 +7,7 @@ the ledger.
 """
 
 import json
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,6 +47,10 @@ def cost_usd(model: str, usage: Usage) -> float:
 
 
 class BudgetGuard:
+    # Shared by every guard in the process: parallel workers use one ledger file, and a read
+    # during another worker's append could see half a line.
+    _ledger_lock = threading.Lock()
+
     def __init__(self, ledger_path: Path, total_cap_usd: float, run_cap_usd: float) -> None:
         self.ledger_path = ledger_path
         self.total_cap = total_cap_usd
@@ -55,7 +60,7 @@ class BudgetGuard:
     def total_spend(self) -> float:
         if not self.ledger_path.exists():
             return 0.0
-        with self.ledger_path.open(encoding="utf-8") as f:
+        with self._ledger_lock, self.ledger_path.open(encoding="utf-8") as f:
             return float(sum(json.loads(line)["cost_usd"] for line in f if line.strip()))
 
     def check(self, model: str, est_input_tokens: int, max_output_tokens: int) -> None:
@@ -76,7 +81,7 @@ class BudgetGuard:
         cost = cost_usd(model, usage)
         self.run_spend += cost
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.ledger_path.open("a", encoding="utf-8") as f:
+        with self._ledger_lock, self.ledger_path.open("a", encoding="utf-8") as f:
             f.write(
                 json.dumps(
                     {
