@@ -207,7 +207,7 @@ now the oak prefinished glazed 686, with the light ash grey as ≈ (unsure); it 
 not_in_catalogue. Cambridge #269 is now the white 726 x 2040 x 40 (sure; it was
 too_vague). The user confirmed Tribeca #264: the only Black Tribeca sold is
 prefinished, so the label stands and the judge's NONE is a judge error. #85 and #269
-were probably missed because of the label-app search blind spot (fixed in f6b0f5f).
+were probably missed because of the label-app search blind spot (fixed the same day).
 Re-scored at $0 (dev n=155, now 95 match / 60 NO_MATCH): b5 (judge_v4) 96.8% top-1;
 **coverage 51.0% at 98% precision** (threshold 0.4, so any judge pick is assigned; 79 of
 155 lines assigned, 0 wrong); NO_MATCH F1 88.2% (recall 100%, precision 78.9%: 16 match
@@ -675,3 +675,17 @@ Spend: $0.0066 (total $1.539).
 Tests: 377 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
 Decided: `extract_v2.md` stays as it is; the company isn't named (both the user).
 Next: the git history: a fresh public repo or a rewrite, the user's choice.
+
+## 2026-12-26 · Pre-publication checklist, part 2: the git history
+Did: Rewrote the history in a separate copy with `git filter-repo`; this folder keeps the original.
+In every commit: test lines reworded as in part 1, other real lines replaced by `[invoice line removed]`,
+notebook outputs cleared, the company's name and 2 `.pyc` files removed, and the author's personal email
+replaced by GitHub's no-reply address. Read the text cells of every notebook version: one was a pasted
+AI-assistant answer (`attempt1.ipynb`), deleted here and in the copy.
+Checked, on trial copies: a scan of every file version and commit message found no invoice lines beyond
+the allowed ones, no company name and no personal email. Without the private data: 376 passed, 1 skipped,
+3 xfailed; ruff and mypy clean. The reworded tests also pass at an October commit.
+Limit: the scan finds whole lines of 4+ words, so shorter fragments could remain.
+Spend: $0.
+Decided (the user): rewrite rather than one clean commit; no-reply email; no pasted AI text.
+Next: the user replaces the GitHub repo with the copy, then this folder moves onto the new history.

@@ -268,7 +268,9 @@ file is the short operational view, and the two are kept consistent.
       output since the API key was replaced the same day
 - [x] Pre-publication checklist, part 1 (26 Dec 2026): no whole invoice lines in the committed files
       (`tests/test_no_invoice_text.py`), notebook outputs cleared, company not named
-- [ ] Pre-publication checklist, part 2: the git history (`docs/03_plan.md` §6, first item)
+- [x] Pre-publication checklist, part 2 (26 Dec 2026): history rewritten in a separate copy (the user's
+      choice): no invoice lines, company name or personal email in any commit
+- [ ] Publish: replace the GitHub repo with the rewritten copy (user), then move this folder onto it
 
 ## Open questions from the labelling notes (dev only)
 These need a decision (via `/replan` where they change the plan):
@@ -315,25 +317,25 @@ These need a decision (via `/replan` where they change the plan):
    a resemblance test (see Decisions).
 
 ## Next task
-**The pre-publication checklist, part 2: the git history.** $0.
-The files are clean, but old commits still hold whole invoice lines (notebook outputs, tests, docs) and
-the company's name (`docs/01_current_state.md`, added in b5282a6).
-1. Show the user the choice: (a) a new public repo that starts from one clean commit, keeping this one
-   private (recommended: nothing old can leak, but the public repo doesn't show the commit history);
-   (b) rewrite this history with `git filter-repo --replace-text`, then delete and recreate the GitHub
-   repo (keeps the commits, but every old wording has to be found).
-2. Prepare the chosen option locally, in a separate folder. Never rewrite this working copy.
-3. Read the v1 notebooks' text once as an outsider would: `attempt1.ipynb` has pasted AI-assistant text.
-4. Don't create, push or publish a repo: those are the user's steps. Give them the commands.
+**Publish the rewritten repo, then move this folder onto it.** $0. The publishing steps are the user's.
+The user chose to rewrite the history (26 Dec 2026). The rewritten copy is in
+`../InvoiceDescriptionClassifier-public`. This folder keeps the original history: **never push from it**
+until step 4 is done.
+1. (User) Delete the old GitHub repo, so its old commits can't be reached by hash.
+2. (User) Create the new repo from the rewritten copy, private first, and wait for CI to pass.
+3. (User) Look through it on GitHub, then make it public.
+4. Move this folder onto the new history (`git fetch`, then `git reset --hard origin/main`: the files are
+   identical, and the gitignored `data/` and `.env` stay). Set the repo's `user.email` to the GitHub
+   no-reply address first, or the next commit shows the personal one again. First keep a private backup
+   of the original history outside this folder.
 
 Done when:
-1. In the prepared repo, a scan of **every commit** finds no invoice lines beyond the allowed matches,
-   no company name, and no contact details.
-2. `uv run pytest`, ruff and mypy pass there, with the private data absent (as CI runs them).
-3. The user has the exact commands for publishing, and the checklist's first item is ticked or waits
-   only on them.
+1. The GitHub repo is public, CI passes, and its commits show only the no-reply address.
+2. `git log origin/main` and this folder's `main` are the same history.
+3. The checklist's first item is ticked.
 
 Gotchas:
+- Commit hashes quoted from before 26 Dec 2026 don't exist in the public repo: every hash changed.
 - `tests/test_no_invoice_text.py` scans the files as they are now, not old commits. `find_lines` and
   `searchable` in it can be reused on `git show` output. It prints files and line numbers, never
   text, because some lines are from the test period. New test examples: use an invented range

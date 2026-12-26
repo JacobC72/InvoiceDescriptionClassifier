@@ -315,10 +315,11 @@ is future work.
   from all history with `git filter-repo`. A full history scan is clean. Before going public,
   delete and recreate the GitHub repo (or ask GitHub support to purge cached views), because
   GitHub can keep old commits reachable by hash after a force-push.*
-  *Still open (26 Dec 2026): the raw files are out of the history, but old commits still hold whole
-  invoice lines (notebook outputs, tests, docs) and the company's name. **Next step:** the user
-  chooses between a new public repo that starts from one clean commit (recommended) and rewriting
-  the history with `git filter-repo`.*
+  *Rewritten 26 Dec 2026 (the user's choice over a fresh one-commit repo): a separate copy keeps every
+  commit, with invoice lines reworded or marked `[invoice line removed]`, notebook outputs cleared, the
+  company's name and compiled files removed, and the author's email replaced by GitHub's no-reply
+  address. The scan finds whole lines of 4+ words, so shorter fragments could remain. **Next step:** the
+  user replaces the GitHub repo with that copy.*
 - [x] `clusters.csv` and any notebook outputs scrubbed of addresses, names, phones and emails;
       add a PII scan test to CI (regex for emails, UK phones, postcodes). *`tests/test_no_pii.py`;
       all notebook outputs cleared 26 Dec 2026, and a test keeps them cleared.*
