@@ -689,3 +689,11 @@ Limit: the scan finds whole lines of 4+ words, so shorter fragments could remain
 Spend: $0.
 Decided (the user): rewrite rather than one clean commit; no-reply email; no pasted AI text.
 Next: the user replaces the GitHub repo with the copy, then this folder moves onto the new history.
+
+## 2026-12-26 · Published
+Did: The user deleted the old GitHub repo, recreated it from the rewritten copy and made it public. This
+folder's `main` now points at the new history; no files changed.
+Checked: GitHub serves the commit that was tested, CI passed, and the old repo's last commit can't be
+found there. The private backup of the original history is complete (`git bundle verify`).
+Spend: $0.
+Next: the user picks the next piece of work (precision, more dev labels, or stage 2).

@@ -304,11 +304,11 @@ is future work.
    development-time help.
 3. **Scope:** phases 0–8 on CPU. GPU work (phase 9) is deferred until there's a small
    Vast.ai budget.
-4. **Visibility:** private for now, **public later as a portfolio project**. The
-   pre-publication checklist below must pass before switching to public.
+4. **Visibility:** private at first, **public as a portfolio project since 26 Dec 2026**, once the
+   pre-publication checklist below had passed.
 
 ## 6. Pre-publication checklist
-- [ ] No raw invoice data in the repo **or in its git history** (`git log --all -- data/` is
+- [x] No raw invoice data in the repo **or in its git history** (`git log --all -- data/` is
       empty; otherwise rewrite history with `git filter-repo` before making it public).
   *Done 14 Oct 2026: `notebooks/clusters.csv` (street addresses) and
   `app/model/invoice_classifier.pkl` (a street name in its TF-IDF vocabulary) were removed
@@ -318,8 +318,8 @@ is future work.
   *Rewritten 26 Dec 2026 (the user's choice over a fresh one-commit repo): a separate copy keeps every
   commit, with invoice lines reworded or marked `[invoice line removed]`, notebook outputs cleared, the
   company's name and compiled files removed, and the author's email replaced by GitHub's no-reply
-  address. The scan finds whole lines of 4+ words, so shorter fragments could remain. **Next step:** the
-  user replaces the GitHub repo with that copy.*
+  address. The scan finds whole lines of 4+ words, so shorter fragments could remain. Published the
+  same day: the old GitHub repo was deleted and recreated from that copy.*
 - [x] `clusters.csv` and any notebook outputs scrubbed of addresses, names, phones and emails;
       add a PII scan test to CI (regex for emails, UK phones, postcodes). *`tests/test_no_pii.py`;
       all notebook outputs cleared 26 Dec 2026, and a test keeps them cleared.*

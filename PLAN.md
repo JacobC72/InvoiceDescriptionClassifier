@@ -3,8 +3,8 @@
 ## Goal and audience
 Turn messy, hand-typed invoice lines from a UK door supplier into supplier product codes,
 with calibrated ASSIGN / REVIEW (top-3) / NO_MATCH decisions. It is a **portfolio project
-for AI / ML Engineer interviews**. The private repo goes public once the pre-publication
-checklist passes.
+for AI / ML Engineer interviews**. The repo has been public since 26 Dec 2026, after the
+pre-publication checklist passed.
 
 **Product goal: identify every product on an invoice, not only doors** (recorded 24 Dec
 2026). The product exists to cut the time spent chasing up product codes. Doors are stage 1,
@@ -270,7 +270,8 @@ file is the short operational view, and the two are kept consistent.
       (`tests/test_no_invoice_text.py`), notebook outputs cleared, company not named
 - [x] Pre-publication checklist, part 2 (26 Dec 2026): history rewritten in a separate copy (the user's
       choice): no invoice lines, company name or personal email in any commit
-- [ ] Publish: replace the GitHub repo with the rewritten copy (user), then move this folder onto it
+- [x] Published (26 Dec 2026): the GitHub repo was replaced with the rewritten copy, CI passed, and this
+      folder is on the new history
 
 ## Open questions from the labelling notes (dev only)
 These need a decision (via `/replan` where they change the plan):
@@ -317,24 +318,20 @@ These need a decision (via `/replan` where they change the plan):
    a resemblance test (see Decisions).
 
 ## Next task
-**Publish the rewritten repo, then move this folder onto it.** $0. The publishing steps are the user's.
-The user chose to rewrite the history (26 Dec 2026). The rewritten copy is in
-`../InvoiceDescriptionClassifier-public`. This folder keeps the original history: **never push from it**
-until step 4 is done.
-1. (User) Delete the old GitHub repo, so its old commits can't be reached by hash.
-2. (User) Create the new repo from the rewritten copy, private first, and wait for CI to pass.
-3. (User) Look through it on GitHub, then make it public.
-4. Move this folder onto the new history (`git fetch`, then `git reset --hard origin/main`: the files are
-   identical, and the gitignored `data/` and `.env` stay). Set the repo's `user.email` to the GitHub
-   no-reply address first, or the next commit shows the personal one again. First keep a private backup
-   of the original history outside this folder.
+**Choose what comes next (`/replan`).** The planned work is done and the repo is public. Every item left
+needs the user's decision or input first:
+1. **Precision on test (93.1%, target 98%)**: accept it as written up, or plan a fix on dev, confirmed on a
+   fresh held-out set (open questions 5 and 6).
+2. **Label the 95 unlabelled dev items** to settle learned fusion (open question 10). Agree how the new
+   lines are scored before labelling.
+3. **Stage 2, ironmongery**: blocked until the user knows the suppliers and whether they publish codes
+   (open question 7).
 
-Done when:
-1. The GitHub repo is public, CI passes, and its commits show only the no-reply address.
-2. `git log origin/main` and this folder's `main` are the same history.
-3. The checklist's first item is ticked.
+Done when: the user has picked one, and this section holds its steps and "done when" criteria.
 
 Gotchas:
+- **The repo is public: every push is published.** Run the tests here before pushing, because the
+  invoice-text test skips in CI. Commit with the GitHub no-reply address (set in this repo's config).
 - Commit hashes quoted from before 26 Dec 2026 don't exist in the public repo: every hash changed.
 - `tests/test_no_invoice_text.py` scans the files as they are now, not old commits. `find_lines` and
   `searchable` in it can be reused on `git show` output. It prints files and line numbers, never
