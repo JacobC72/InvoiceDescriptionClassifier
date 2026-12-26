@@ -89,6 +89,7 @@ file is the short operational view, and the two are kept consistent.
   loss is NONE on lines that have a code: retrieval separates those (AUC 0.80), and
   τ_review catches ≥ 80% of the ones a reviewer could fix (code in the top 3). No extra
   features, because there are no dev errors for them to fix. Evidence: `docs/calibration.md`.
+  *(extended 2026-12-26: a missing-range check after ASSIGN, see below; both thresholds stay)*
 - **The test result stands as published** (24 Dec 2026). Test was run once
   (`resolver.eval.final`, record `eval/final/test_run.json`, which refuses a second run).
   Precision missed the 98% target, and the headline says so. Reason: a number tuned after
@@ -186,6 +187,15 @@ file is the short operational view, and the two are kept consistent.
   2026, the user approved). Feedback now carries `code_shown`; ASSIGN feedback without it counts
   as unknown. A rate with no data is null, never 0. The backfill writes no records, so batch runs
   don't skew the service's metrics.
+- **An ASSIGN whose named range is missing from the catalogue goes to REVIEW** (26 Dec 2026, the
+  user approved). It applies only if the extraction says the range isn't in the catalogue *and* the
+  name doesn't resemble the assigned product's range (word similarity below 70 of 100). Reason: in
+  the drift test all 14 wrong codes had that flag and nothing used it. The simpler rule, without
+  the resemblance test, was rejected: it blocked 2 correct dev codes, because a line says "Utah"
+  and the catalogue says "Utah 3L". Measured from cached answers, the narrower rule blocks 14 of
+  14 wrong drift codes, 0 of the other 56, 0 dev codes in 3 runs, and 2 of 983 backfill codes (both
+  look wrong). Limits: it was narrowed after seeing those numbers, on one drift range, and it
+  doesn't improve dev accuracy. The published test result describes the version without it.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -248,6 +258,7 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 8: simulated drift test (`resolver.analytics.drift`, `docs/drift_test.md`; 26 Dec 2026,
       $0.080): without Ely, NO_MATCH goes 35.6% -> 63.1% on the same lines (normal quarters
       21-41%), and 14 of 82 Ely lines are assigned to another range
+- [ ] Phase 8: missing-range check in the service (added 26 Dec 2026, from the drift test)
 - [ ] Phase 8: write-up
 - [ ] Pre-publication checklist (`docs/03_plan.md` §6)
 
@@ -291,31 +302,20 @@ These need a decision (via `/replan` where they change the plan):
    the 83 / 94 / 91 that `resolver.learn.gate` checks. Part 4 is done, so this can start
    whenever the user wants to label.
 
-11. **Hold back a line whose named range isn't in the catalogue?** In the drift test the extraction
-   flagged this on all 14 wrong ASSIGNs and on none of the other 56 (`range_name` set,
-   `range_in_vocabulary` false), but nothing uses it. Sending such lines to REVIEW would change the
-   frozen policy, so it needs `/replan` and a check on dev, which is $0 from cached answers. It
-   comes from the drift test, not from test, so benchmark rule (e) doesn't apply. The flag could
-   also go in the monitoring records as a direct "missing range" signal. User's call.
+11. ~~Hold back a line whose named range isn't in the catalogue?~~: resolved 26 Dec 2026, yes, with
+   a resemblance test (see Decisions).
 
 ## Next task
-**Phase 8, part 3: the write-up.** $0. (Two things could come first if the user prefers: open
-question 11, which may change the pipeline the write-up describes, or labelling the 95 dev items,
-open question 10.) Ask the user about question 11 before starting.
-1. `docs/results.md`: final version, linking the calibration, learning-loop and drift results.
-2. README: an architecture diagram, the headline result, and a "v1 to v2: what I learned"
-   section. The example at the top shows "p=0.97", which the system doesn't output: fix it.
-3. Say plainly what didn't work: the 98% precision target was missed on test, nothing in phase 7
-   was promoted, and the drift test found confident wrong codes.
-4. Show the user an outline first.
+**Phase 8, part 3: the missing-range check.** $0 (cached answers). Build the rule in Decisions (26
+Dec 2026) into `Resolver`, after the policy decides.
 
 Done when:
-1. Every number in the README and `docs/results.md` matches its source file.
-2. A reader who doesn't know the project can tell from the README what it does, how well, and
-   its limits.
-3. No invoice text is committed; `uv run pytest`, ruff and mypy are clean. Test isn't touched.
+1. The service applies the rule, and its version info shows it.
+2. Tests cover a missing range, a short name ("Utah" for "Utah 3L") and a misspelling.
+3. Dev loses no correct codes, and `docs/drift_test.md` shows before and after.
+4. The published test record is unchanged. Test isn't touched.
 
-After it: the pre-publication checklist (`docs/03_plan.md` §6).
+After it: the write-up (outline to the user first), then the pre-publication checklist.
 
 Gotchas:
 - Drift test: `uv run python -m resolver.analytics.drift [--dry-run]`. A re-run is $0 (cached) and

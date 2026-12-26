@@ -613,3 +613,12 @@ not touched, no labels read, catalogue v1 unchanged.
 Tests: 355 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
 Decided: none. Whether to use the missing-range flag is open question 11.
 Next: phase 8, part 3: the write-up, after asking the user about question 11.
+
+## 2026-12-26 · Replan: a missing-range check before the write-up
+Did: No code. Measured the rule from cached answers ($0). The simple version (flagged as missing ->
+REVIEW) blocked 2 correct dev codes and 24 of 983 backfill codes, mostly short or misspelt names of
+ranges the catalogue has. Adding a resemblance test cut that to 0 and 2, and it still blocks all 14
+wrong drift codes. Impact: extends the 15 Dec policy, thresholds unchanged; the service, drift
+report and tests change; the published test result stays and describes the version without the rule.
+Decided: build the narrower rule (the user approved it over the simple one).
+Next: phase 8, part 3: the missing-range check, then the write-up.
