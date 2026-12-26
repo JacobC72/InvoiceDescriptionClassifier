@@ -207,10 +207,13 @@ def test_keyword_groups(text: str, group: str) -> None:
 
 def test_committed_notebooks_have_no_outputs() -> None:
     # Outputs would hold invoice-derived tables: they're cleared before every commit.
-    notebooks = list((ROOT / "notebooks").glob("*.ipynb"))
-    assert notebooks
+    notebooks = [*(ROOT / "notebooks").glob("*.ipynb"), *(ROOT / "legacy").rglob("*.ipynb")]
+    assert len(notebooks) > 1
     for path in notebooks:
-        nb = json.loads(path.read_text(encoding="utf-8"))
+        raw = path.read_text(encoding="utf-8")
+        if ".ipynb_checkpoints" in path.parts or not raw.strip():  # one v1 notebook is empty
+            continue
+        nb = json.loads(raw)
         for cell in nb["cells"]:
             if cell["cell_type"] == "code":
                 assert cell.get("outputs") == [] and cell.get("execution_count") is None, path

@@ -10,11 +10,13 @@ doors were selling. This project reads each line and gives one of three answers:
 |---|---|
 | `2 no. ely oak prefin 27 x 78` | **ASSIGN** `DEA-ELY-PREFINISHED-OAK-686x1981x35` |
 | `mexicano wht primed 762x1981 cut down to 1900` | **ASSIGN** `WFMEX30`, flagged as altered |
-| `ely oak prefin glzd 27 x 78` | **REVIEW**: three glazed Ely doors for a person to choose from |
+| `ely oak prefin 6 light or 5 light, 27 x 78` | **REVIEW**: three glazed Ely doors for a person to choose from, including the 5-light and the 6-light |
 | `oak fire door 33in, customer to confirm style` | **NO_MATCH**: too vague to have one code |
+| `ely oak prefin glzd 27 x 78` | **NO_MATCH**, which is a miss: the catalogue has several glazed Ely doors this size, so it should have gone to REVIEW |
 
-_These lines are invented, because real invoice text is never published, and the answers illustrate
-the intended behaviour rather than recorded output. The codes are real entries in the catalogue._
+_The answers are the service's real output, recorded on 26 December 2026. The lines are invented, because
+real invoice text is never published, and I chose them to show each kind of answer, so they say nothing
+about accuracy. The results below do._
 
 ## Results
 
@@ -71,7 +73,7 @@ flowchart TD
 - **It works without the LLM.** If the API fails or the budget runs out, rules and retrieval still
   answer, but such a line is never assigned automatically.
 - **Spend is capped in code.** Every call is checked against a hard cap and cached. The whole project
-  has cost $1.53 so far.
+  has cost $1.54 so far.
 
 What each part adds, on the 96 dev lines that have a code:
 
@@ -210,5 +212,6 @@ those historical runs.
 Invoice data is **never committed**. Raw exports contain customer contact details, and staff
 sometimes typed delivery addresses into line descriptions. `.gitignore` blocks every
 invoice-derived file, and `tests/test_no_pii.py` fails CI if anything that looks like an email,
-phone number or street address is committed. The supplier catalogue files in
+phone number or street address is committed. `tests/test_no_invoice_text.py` looks for whole invoice
+lines in the repo; it needs the private data, so it runs locally and skips in CI. The supplier catalogue files in
 `legacy/product_matcher/data/` were scraped from public product pages.
