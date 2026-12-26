@@ -258,7 +258,8 @@ file is the short operational view, and the two are kept consistent.
 - [x] Phase 8: simulated drift test (`resolver.analytics.drift`, `docs/drift_test.md`; 26 Dec 2026,
       $0.080): without Ely, NO_MATCH goes 35.6% -> 63.1% on the same lines (normal quarters
       21-41%), and 14 of 82 Ely lines are assigned to another range
-- [ ] Phase 8: missing-range check in the service (added 26 Dec 2026, from the drift test)
+- [x] Phase 8: missing-range check in the service (`resolver.decide.missing_range`, `policy_v2`; 26
+      Dec 2026): 14 of 14 wrong drift codes go to REVIEW, no correct dev code lost
 - [ ] Phase 8: write-up
 - [ ] Pre-publication checklist (`docs/03_plan.md` §6)
 
@@ -306,18 +307,29 @@ These need a decision (via `/replan` where they change the plan):
    a resemblance test (see Decisions).
 
 ## Next task
-**Phase 8, part 3: the missing-range check.** $0 (cached answers). Build the rule in Decisions (26
-Dec 2026) into `Resolver`, after the policy decides.
+**Phase 8, part 4: the write-up.** $0. (If the user would rather label the 95 dev items first, open
+question 10 comes before this.)
+1. `docs/results.md`: final version, linking the calibration, learning-loop and drift results.
+2. README: an architecture diagram, the headline result, and a "v1 to v2: what I learned"
+   section. The example at the top shows "p=0.97", which the system doesn't output: fix it.
+3. Say plainly what didn't work: the 98% precision target was missed on test, nothing in phase 7
+   was promoted, and the drift test found confident wrong codes (then a check was added).
+4. Say which version each number describes: the test result and `docs/calibration.md` are
+   `policy_v1`; the service now runs `policy_v2` (v1 plus the missing-range check).
+5. Show the user an outline first.
 
 Done when:
-1. The service applies the rule, and its version info shows it.
-2. Tests cover a missing range, a short name ("Utah" for "Utah 3L") and a misspelling.
-3. Dev loses no correct codes, and `docs/drift_test.md` shows before and after.
-4. The published test record is unchanged. Test isn't touched.
+1. Every number in the README and `docs/results.md` matches its source file.
+2. A reader who doesn't know the project can tell from the README what it does, how well, and
+   its limits.
+3. No invoice text is committed; `uv run pytest`, ruff and mypy are clean. Test isn't touched.
 
-After it: the write-up (outline to the user first), then the pre-publication checklist.
+After it: the pre-publication checklist (`docs/03_plan.md` §6).
 
 Gotchas:
+- Policy versions: the missing-range check is in `Resolver` only. `resolver.eval` (calibrate, final,
+  run) still measures `policy_v1`, on purpose. The backfill database is v1 too: 2 of its 983 ASSIGNs
+  would now be REVIEW, and re-running the backfill doesn't update stored rows.
 - Drift test: `uv run python -m resolver.analytics.drift [--dry-run]`. A re-run is $0 (cached) and
   keeps the hand-written notes below the marker in `docs/drift_test.md`. Changing the catalogue's
   range names changes the extraction prompt, so every line has to be paid for again.

@@ -622,3 +622,21 @@ wrong drift codes. Impact: extends the 15 Dec policy, thresholds unchanged; the 
 report and tests change; the published test result stays and describes the version without the rule.
 Decided: build the narrower rule (the user approved it over the simple one).
 Next: phase 8, part 3: the missing-range check, then the write-up.
+
+## 2026-12-26 · Phase 8 part 3: the missing-range check
+Did: Added `resolver.decide.missing_range` and applied it in `Resolver` after the policy decides: an
+ASSIGN goes to REVIEW if the extraction names a range that isn't in the catalogue and the name
+doesn't resemble the assigned range. Counts and variant words ("4L", "half light") don't count as a
+resemblance. Results carry `missing_range`, the reviewer page shows a "range not in catalogue"
+badge, and the versions have `policy` (`policy_v2`; records without it read as v1). The drift
+report shows both versions.
+Checked with the built service on cached answers: dev keeps all 78 / 80 / 78 correct codes over the 3
+judge runs (the 1 wrong code in rerun2 stays, the check doesn't concern it); drift test 14 of 14 wrong
+codes to REVIEW, 0 other lines; backfill 2 of 983 ASSIGNs change. The badge wasn't checked in a
+browser.
+Fixed a flaky test from part 1: it searched the records for "610", which can turn up in a latency.
+Spend: $0 (total still $1.533). The test record, `docs/results.md` and `docs/calibration.md` are
+unchanged.
+Tests: 374 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
+Decided: none beyond the replan.
+Next: phase 8, part 4: the write-up (outline to the user first).
