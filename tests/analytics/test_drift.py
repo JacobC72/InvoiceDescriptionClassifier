@@ -8,6 +8,7 @@ import shutil
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pandas as pd
@@ -30,7 +31,7 @@ from resolver.catalogue.build import CATALOGUE_PATH, load_catalogue
 from resolver.gold.sample import normalise
 from resolver.llm.client import LLMClient
 from resolver.serve.service import Resolver
-from tests.llm.test_llm import FakeMessages, settings
+from tests.llm.test_llm import FakeMessages, extraction, settings
 from tests.serve.test_app import ALTERED, HIGH, LOW, MEDIUM, scripted
 
 PERIODS = (
@@ -131,10 +132,38 @@ def test_held_out_lines_and_wrong_assigns_are_counted(first: tuple[DriftResult, 
     assert result.without_drift.decisions["ASSIGN"] == 3
     p = result.paired
     assert p.family_lines == 2 and p.family_after["ASSIGN"] == 2  # both HIGH lines, now wrong
-    assert p.wrong_assign_confidence == {"high": 2}
-    assert not any(n.startswith("Mexicano") for n in p.wrong_assign_ranges)
+    assert p.wrong_pick_confidence == {"high": 2}
+    assert not any(n.startswith("Mexicano") for n in p.wrong_pick_ranges)
+    assert p.family_held_back == 0  # this fake extraction never says a range is missing
     assert p.other_lines == 1 and p.other_changed == 0  # Ely isn't affected
     assert result.spend_usd > 0
+
+
+def test_the_missing_range_check_is_shown_before_and_after(
+    con: duckdb.DuckDBPyConnection, catalogue: pd.DataFrame, tmp_path: Path
+) -> None:
+    def respond(fields: set[str], kw: dict[str, Any]) -> Any:
+        if "choice" not in fields and "mexicano" in kw["messages"][0]["content"]:
+            return extraction(range_name="Mexicano", range_in_vocabulary=False)
+        return scripted(fields, kw)
+
+    ranges = family_ranges(catalogue, "Mexicano")
+    result = simulate(
+        con,
+        catalogue,
+        ranges,
+        replay_llm=client(tmp_path, per_run=0),
+        paid_llm=lambda: LLMClient(
+            settings(tmp_path / "flagged"), messages_api=FakeMessages(respond)
+        ),
+        periods=PERIODS,
+    )
+    p = result.paired
+    assert p.family_after["ASSIGN"] == 0 and p.family_held_back == 2
+    assert p.wrong_pick_confidence == {"high": 2} and p.other_held_back == 0
+    text = report(result, "Mexicano", ranges, [0.2, 0.4])
+    assert "| ASSIGN | 2 (100.0%) | 0 (0.0%) |" in text
+    assert "| REVIEW | 0 (0.0%) | 2 (100.0%) |" in text
 
 
 def test_a_rerun_is_free_and_gives_the_same_result(
@@ -178,7 +207,7 @@ def test_report_has_totals_and_no_invoice_text(
 ) -> None:
     result, _ = first
     text = report(result, "Mexicano", family_ranges(catalogue, "Mexicano"), [0.2, 0.4])
-    assert "from 20% to 40%" in text and "| ASSIGN | 2 | 100.0% |" in text
+    assert "from 20% to 40%" in text and "| ASSIGN | 2 (100.0%) | 2 (100.0%) |" in text
     for _, line in LINES:
         assert line not in text.lower()
 

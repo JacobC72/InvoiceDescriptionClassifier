@@ -11,12 +11,19 @@ Two signals, because on dev they fail in different places (docs/calibration.md):
     any other pick                     -> REVIEW
     NONE, retrieval >= tau_review      -> REVIEW
     NONE, retrieval <  tau_review      -> NO_MATCH
+
+The service then holds back an ASSIGN whose line names a range the catalogue doesn't have
+(resolver.decide.missing_range).
 """
 
 from dataclasses import dataclass
 from enum import StrEnum
 
 from resolver.llm.matchers import CONFIDENCE_SCORE
+
+# v1: the thresholds below; what the test run and docs/calibration.md measured.
+# v2: v1 plus the missing-range check, in the service (26 Dec 2026).
+POLICY_VERSION = "policy_v2"
 
 PICK_SCORE = min(CONFIDENCE_SCORE.values())  # a judge pick scores >= this; NONE below
 

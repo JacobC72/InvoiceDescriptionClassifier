@@ -134,6 +134,15 @@ function card(line, result) {
     el("span", { className: "flag", text: `judge: ${result.judge_confidence ?? "did not run"}` })
   );
   if (result.altered) meta.append(el("span", { className: "badge flag", text: "altered" }));
+  if (result.missing_range) {
+    meta.append(
+      el("span", {
+        className: "badge flag",
+        text: "range not in catalogue",
+        title: "The line names a range the catalogue doesn't have, so the pick wasn't assigned",
+      })
+    );
+  }
   if (result.fallback) {
     meta.append(
       el("span", {

@@ -82,10 +82,12 @@ class Paired:
 
     family_lines: int  # assigned to the family with the full catalogue
     family_after: dict[str, int]  # their decision with the family held out
-    wrong_assign_confidence: dict[str, int]
-    wrong_assign_ranges: dict[str, int]
+    family_held_back: int  # REVIEW only because of the missing-range check
+    wrong_pick_confidence: dict[str, int]  # assigned to another range, or held back from it
+    wrong_pick_ranges: dict[str, int]
     other_lines: int
     other_changed: int  # another decision or another code
+    other_held_back: int
 
 
 @dataclass(frozen=True)
@@ -182,24 +184,29 @@ def compare(
     after: Counter[str] = Counter()
     confidence: Counter[str] = Counter()
     wrong_ranges: Counter[str] = Counter()
-    family = changed = 0
+    family = changed = held_back = other_held_back = 0
     for line in lines:
         a, b = full[line.text].result, held[line.text].result
         if a.code is not None and range_of.get(a.code) in ranges:
             family += 1
             after[b.decision.value] += 1
-            if b.code is not None:  # its range isn't in the catalogue, so any code is wrong
+            held_back += b.missing_range
+            pick = b.candidates[0].code if b.missing_range else b.code
+            if pick is not None:  # its range isn't in the catalogue, so any code is wrong
                 confidence[str(b.judge_confidence)] += 1
-                wrong_ranges[range_of.get(b.code, "no range name")] += 1
+                wrong_ranges[range_of.get(pick, "no range name")] += 1
         else:
+            other_held_back += b.missing_range
             changed += (a.decision, a.code) != (b.decision, b.code)
     return Paired(
         family_lines=family,
         family_after={d.value: after[d.value] for d in Decision},
-        wrong_assign_confidence=dict(confidence.most_common()),
-        wrong_assign_ranges=dict(wrong_ranges.most_common()),
+        family_held_back=held_back,
+        wrong_pick_confidence=dict(confidence.most_common()),
+        wrong_pick_ranges=dict(wrong_ranges.most_common()),
         other_lines=len(lines) - family,
         other_changed=changed,
+        other_held_back=other_held_back,
     )
 
 
@@ -222,6 +229,7 @@ def simulate(
         (full[x.text].result.decision.value, full[x.text].result.code) != (x.decision, x.code)
         for group in lines.values()
         for x in group
+        if not full[x.text].result.missing_range  # a check the backfill's rows predate
     )
     if differ:
         raise RuntimeError(f"{differ} replayed answers differ from the backfill's")
@@ -261,10 +269,17 @@ def report(result: DriftResult, family: str, ranges: Sequence[str], quarters: li
         _row(period.label, f"without {family}" if period.held_out else "full", m)
         for period, m in result.metrics
     ]
-    after = [f"| {k} | {n} | {_pct(n, p.family_lines)} |" for k, n in p.family_after.items()]
-    wrong = p.family_after[Decision.ASSIGN.value]
-    levels = ", ".join(f"{k} {n}" for k, n in p.wrong_assign_confidence.items()) or "none"
-    landed = ", ".join(f"{k} {n}" for k, n in p.wrong_assign_ranges.items()) or "none"
+    without_check = dict(p.family_after)  # held-back lines would have been assigned
+    without_check[Decision.ASSIGN.value] += p.family_held_back
+    without_check[Decision.REVIEW.value] -= p.family_held_back
+    after = [
+        f"| {k} | {without_check[k]} ({_pct(without_check[k], p.family_lines)}) "
+        f"| {n} ({_pct(n, p.family_lines)}) |"
+        for k, n in p.family_after.items()
+    ]
+    wrong = without_check[Decision.ASSIGN.value]
+    levels = ", ".join(f"{k} {n}" for k, n in p.wrong_pick_confidence.items()) or "none"
+    landed = ", ".join(f"{k} {n}" for k, n in p.wrong_pick_ranges.items()) or "none"
     return f"""# Simulated drift test
 
 Written by `uv run python -m resolver.analytics.drift`. Totals only, no invoice text.
@@ -290,12 +305,14 @@ With no drift, NO_MATCH per quarter runs from {100 * quarters[0]:.0f}% to {100 *
 
 {p.family_lines} of these lines are assigned to {family} with the full catalogue. Without it:
 
-| Decision | Lines | Share |
+| Decision | Without the missing-range check | With it (the service now) |
 |---|---|---|
 {chr(10).join(after)}
 
-- The {wrong} still ASSIGNed get another range's code: wrong wherever {family} was right. Judge
-  confidence: {levels}. Ranges they went to: {landed}.
+- For {wrong} lines the judge picks another range's code: wrong wherever {family} was right. Judge
+  confidence: {levels}. Ranges picked: {landed}.
+- The missing-range check (`resolver.decide.missing_range`) sends {p.family_held_back} of the
+  {wrong} to REVIEW, and {p.other_held_back} of the other lines.
 - Of the other {p.other_lines} lines, {p.other_changed} ({_pct(p.other_changed, p.other_lines)})
   changed decision or code. Judge run-to-run noise is about 5% of lines.
 

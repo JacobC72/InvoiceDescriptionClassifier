@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from resolver import __version__
 from resolver.catalogue.build import CATALOGUE_PATH, load_catalogue
-from resolver.decide.policy import DEFAULT_POLICY
+from resolver.decide.policy import DEFAULT_POLICY, POLICY_VERSION
 from resolver.llm.client import LLMClient
 from resolver.llm.judge import PROMPT_VERSION as JUDGE_VERSION
 from resolver.serve.app import create_app
@@ -130,6 +130,38 @@ def test_altered_flag_is_returned(client: TestClient) -> None:
     assert altered["altered"] and not plain["altered"]
 
 
+@pytest.mark.parametrize(
+    ("named", "in_catalogue", "held_back"),
+    [
+        ("Rio", False, True),  # a range we don't have
+        ("Mexicno", False, False),  # a misspelling of the assigned range
+        ("Rio", True, False),  # the extraction says it is in the catalogue
+        (None, False, False),  # no range named
+    ],
+)
+def test_a_missing_range_is_reviewed_not_assigned(
+    tmp_path: Path,
+    catalogue: pd.DataFrame,
+    named: str | None,
+    in_catalogue: bool,
+    held_back: bool,
+) -> None:
+    def respond(fields: set[str], kw: dict[str, Any]) -> Any:
+        if "choice" not in fields:
+            return extraction(range_name=named, range_in_vocabulary=in_catalogue)
+        first = kw["messages"][0]["content"].split("Candidates:\n")[1].split(":")[0]
+        return {"choice": first, "confidence": "high", "reason": "test"}
+
+    llm = LLMClient(settings(tmp_path / "llm"), messages_api=FakeMessages(respond))
+    result = Resolver(catalogue, llm=llm).resolve(HIGH)
+    assert result.missing_range is held_back and result.judge_confidence == "high"
+    if held_back:
+        assert result.decision == "REVIEW" and result.code is None and result.title is None
+        assert len(result.candidates) == 3  # the pick first, for the reviewer
+    else:
+        assert result.decision == "ASSIGN" and result.code
+
+
 def test_spent_budget_gives_rules_only_answers_never_assign(broke_client: TestClient) -> None:
     exact, door = resolve(broke_client, EXACT_CODE, HIGH)
     for r in (exact, door):
@@ -149,6 +181,7 @@ def test_every_response_carries_the_versions(client: TestClient) -> None:
         "model": "claude-haiku-5-5",
         "extract_prompt": "extract_v2",
         "judge_prompt": JUDGE_VERSION,
+        "policy": POLICY_VERSION,
         "tau_assign": DEFAULT_POLICY.tau_assign,
         "tau_review": DEFAULT_POLICY.tau_review,
     }

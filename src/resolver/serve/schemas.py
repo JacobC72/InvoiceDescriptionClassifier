@@ -21,6 +21,7 @@ class Versions(BaseModel):
     model: str
     extract_prompt: str
     judge_prompt: str
+    policy: str = "policy_v1"  # records written before this field existed are v1
     tau_assign: float
     tau_review: float
 
@@ -52,6 +53,11 @@ class LineResult(BaseModel):
     )
     altered: bool
     fallback: bool = Field(description="An LLM stage failed, so part of the answer is rules-only.")
+    missing_range: bool = Field(
+        default=False,
+        description="The judge picked a code (first candidate), but the line names a range the "
+        "catalogue doesn't have: held back from ASSIGN to REVIEW.",
+    )
     is_door: bool | None = Field(
         default=None,
         description="The LLM extraction's view: the line sells a door. Null on "

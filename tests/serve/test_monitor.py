@@ -144,7 +144,8 @@ def test_no_invoice_text_in_records_metrics_or_logs(
         stored = (folder / RECORDS).read_text(encoding="utf-8")
         assert len(stored.splitlines()) == 1 and json.loads(shown)["feedback"]["total"] == 1
         for output in (stored, shown, caplog.text):
-            for typed in ("zqxmarker", "mexicano", "pfomex24", "610"):
+            # The whole size, not "610": those digits can turn up in a latency.
+            for typed in ("zqxmarker", "mexicano", "pfomex24", "610 x 1981"):
                 assert typed not in output.lower()
 
 
