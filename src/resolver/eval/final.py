@@ -145,7 +145,7 @@ def _strings(obj: object) -> list[str]:
 
 
 def v1_summary(cases: Sequence[Case]) -> dict[str, object]:
-    """The v1 classifier as deployed: it codes every line it returns a product for, with no
+    """The v1 product matcher as it ran: it codes every line it returns a product for, with no
     threshold and no review step. Precision is the share of those lines given an acceptable
     code; a line that has no code but got one counts against it."""
     coded = [c for c in cases if c.top is not None]
@@ -273,7 +273,7 @@ def headline_md(record: dict[str, object]) -> list[str]:
     if isinstance(v1, dict):
         vt, vd = v1["test"], v1["dev"]
         table.append(
-            f"| v1 classifier (no threshold, no review step): coverage / precision |"
+            f"| v1 product matcher (no threshold, no review step): coverage / precision |"
             f" {pct(vt['coverage'])} / {pct(vt['precision'])} | {ci(vt['precision_ci95'])} |"
             f" {pct(vd['coverage'])} / {pct(vd['precision'])} |"
         )
@@ -289,13 +289,15 @@ def headline_md(record: dict[str, object]) -> list[str]:
         "",
         "## Headline: the one-time test run (phase 5)",
         "",
-        f"**{pct(t['coverage'])} of door-supplier invoice lines coded automatically at"
+        f"**{pct(t['coverage'])} of door lines coded automatically at"
         f" {pct(t['precision'])} precision (exact 95% lower bound {pct(t['precision_lb95'])}),"
         f" {pct(t['review_share'])} sent to review with the top 3,"
         f" {pct(t['no_match_f1'])} NO_MATCH F1, {gbp_per_1k(t)} per 1,000 lines.**",
         "",
-        f"_Test split, {t['n']} lines ({t['n_match']} with a code, {t['n_no_match']} without),"
-        f" newest invoices. Run once on {record['run_date']} with b5 (`{record['judge_prompt']}`)"
+        f"_Test split, {t['n']} door lines ({t['n_match']} with a code, {t['n_no_match']} without),"
+        " from the newest invoices: repeated texts counted once, sampled with a minimum per"
+        f" v1-score group so hard lines are included. Run once on {record['run_date']} with b5"
+        f" (`{record['judge_prompt']}`)"
         " and the decision policy frozen on dev on 15 Dec 2026 (`DEFAULT_POLICY`: ASSIGN on the"
         " judge's medium or high pick, REVIEW vs NO_MATCH on the retrieval score). Nothing was"
         f" fitted or changed on test. £ at $1 = £{USD_TO_GBP:.2f}._",
@@ -327,7 +329,7 @@ def publish(record: dict[str, object]) -> None:
 
 
 def add_v1() -> None:
-    """Add the v1 classifier's coverage and precision (local, $0, deterministic) to the
+    """Add the v1 product matcher's coverage and precision (local, $0, deterministic) to the
     record. It changes nothing about the b5 numbers, which stay as the one run gave them."""
     record = json.loads(RECORD_PATH.read_text(encoding="utf-8"))
     matcher = V1Matcher(load_catalogue())

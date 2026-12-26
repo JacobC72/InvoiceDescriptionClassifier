@@ -1,26 +1,127 @@
 # Invoice Product Code Resolver
 
-Turns messy, hand-typed invoice lines into supplier product codes.
-
-```
-"[invoice line removed]"   →   DEA-ELY-UNF-HG-610x1981   (ASSIGN, p=0.97)
-"[invoice line removed] altered to 1840" →   NO_MATCH (bespoke size)
-"[invoice line removed]"                      →   REVIEW: top-3 candidates
-```
+Turns messy, hand-typed invoice lines into supplier product codes, and says when it isn't sure.
 
 The data comes from a summer job at a UK door supplier, where staff typed free-text descriptions
-instead of product codes. That broke stock tracking and sales analytics.
+instead of product codes. That broke stock tracking and sales analytics: nobody could say which
+doors were selling. This project reads each line and gives one of three answers:
 
-## Status
-
-| | |
+| Invoice line | Answer |
 |---|---|
-| **v1** (2025, `legacy/`) | Two early projects: a 7-class line-category classifier (TF-IDF models and fine-tuned BERT), and a rule-based + fuzzy matcher against scraped supplier catalogues. |
-| **v2** (in progress, `src/resolver/`) | Retrieve → rerank → LLM-judge pipeline with calibrated ASSIGN / REVIEW / NO_MATCH decisions, a labelled evaluation set, an API, and CI. |
+| `2 no. ely oak prefin 27 x 78` | **ASSIGN** `DEA-ELY-PREFINISHED-OAK-686x1981x35` |
+| `mexicano wht primed 762x1981 cut down to 1900` | **ASSIGN** `WFMEX30`, flagged as altered |
+| `ely oak prefin glzd 27 x 78` | **REVIEW**: three glazed Ely doors for a person to choose from |
+| `oak fire door 33in, customer to confirm style` | **NO_MATCH**: too vague to have one code |
 
-- [`docs/01_current_state.md`](docs/01_current_state.md): audit of v1, covering what it does and what's wrong with it
-- [`docs/02_research_and_approaches.md`](docs/02_research_and_approaches.md): problem framing, candidate approaches, target architecture
-- [`docs/03_plan.md`](docs/03_plan.md): project approach and phased implementation plan
+_These lines are invented, because real invoice text is never published, and the answers illustrate
+the intended behaviour rather than recorded output. The codes are real entries in the catalogue._
+
+## Results
+
+Measured once on 153 hand-labelled door lines from the newest invoices, with everything frozen
+beforehand:
+
+| | v1 (fuzzy matching) | v2 (this project) |
+|---|--:|--:|
+| Lines coded automatically | 88.2% | 56.9% |
+| **Of those, correct** | **52.6%** | **93.1%** (95% CI 87.4–97.8%) |
+| Lines sent to a person with a top 3 | none | 12.4% |
+| API cost per 1,000 lines | £0 | £0.46 |
+
+v1 gave nearly every line a code and was wrong about half the time. v2 codes fewer lines, is right far
+more often, and hands over or declines the rest. **It still missed its main target of 98% precision**:
+6 of its 87 assigned codes were wrong.
+
+| Target | Result | |
+|---|--:|---|
+| At least 98% of assigned codes correct | 93.1% | missed |
+| At least 60% of lines coded automatically | 56.9% | missed |
+| NO_MATCH F1 at least 85% | 82.7% | missed |
+| Right code in the top 3 at least 95% of the time | 95.8% | met |
+| p95 latency under 3 s | mean 3.8 s | p95 not measured |
+
+These numbers describe `policy_v1`. The service now runs `policy_v2`, which adds one safety check (see
+[What didn't work](#what-didnt-work)) and hasn't been measured on test. Full tables, intervals and
+ablations are in [`docs/results.md`](docs/results.md).
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[Invoice line] --> B["Rules: sizes, fire rating, finish, exact codes"]
+    A --> C["LLM extraction: range name, alterations<br/>(personal details removed first)"]
+    B --> D["Retrieval: filter by size and fire rating,<br/>then rank by words and attributes"]
+    C --> D
+    K[("Catalogue<br/>3,822 door variants")] --> D
+    D -->|top 10| E["LLM judge: pick one or none,<br/>with a confidence"]
+    E --> F{Decision policy}
+    F -->|medium or high confidence| G{"Named range missing<br/>from the catalogue?"}
+    G -->|no| H[ASSIGN]
+    G -->|yes| I[REVIEW: top 3]
+    F -->|low, or none with a strong retrieval score| I
+    F -->|none with a weak retrieval score| J[NO_MATCH]
+    H --> L[Reviewer page]
+    I --> L
+    J --> L
+    L -->|feedback| M["Retrain, then a promotion gate"]
+```
+
+- **The LLM can't invent a code.** The judge (Claude Haiku 5.5) can only choose from the 10 retrieved
+  products or say none fits.
+- **It works without the LLM.** If the API fails or the budget runs out, rules and retrieval still
+  answer, but such a line is never assigned automatically.
+- **Spend is capped in code.** Every call is checked against a hard cap and cached. The whole project
+  has cost $1.53 so far.
+
+What each part adds, on the 96 dev lines that have a code:
+
+| System | Right first pick |
+|---|--:|
+| v1 matcher | 68.8% |
+| Rules and retrieval, no LLM | 86.5% |
+| + LLM extraction | 89.6% |
+| + LLM judge (the full system) | 95.8% |
+
+## What didn't work
+
+- **The precision target.** On the development lines, 0 of 78 assigned codes were wrong; on test, 6 of
+  87 were. The prompts had been tuned on those development lines, and some of their labels were
+  corrected where the model disagreed, so they looked better than they should have.
+- **Fine-tuning.** Three retrieval candidates (off-the-shelf embeddings, fine-tuned embeddings, and
+  a learned way of combining scores) went through a promotion gate agreed in advance. None passed. The best fixed 5
+  lines and broke 1, which could be luck (p = 0.109). See [`docs/learning_loop.md`](docs/learning_loop.md).
+- **Noticing a missing product range.** I removed the most common range from the catalogue to
+  see what would happen. The NO_MATCH rate jumped from 35.6% to 63.1%, as hoped, but 14 of the 82 affected
+  lines got a confident code for a *different* door. The system had already noticed that the range was
+  missing and wasn't using it. A check now sends those lines to review, though it has only been
+  tested on the case that prompted it. See [`docs/drift_test.md`](docs/drift_test.md).
+
+## v1 to v2: what I learned
+
+v1 (2025, in `legacy/`) was a line-category classifier and a fuzzy matcher over scraped supplier
+catalogues. I audited it before building v2 ([`docs/01_current_state.md`](docs/01_current_state.md)).
+
+1. **A high score can measure the wrong thing.** The v1 classifier scored 97%, but 81% of its test
+   labels were exactly what my own keyword rules had produced. On the lines the rules hadn't
+   labelled, it scored about 90%.
+2. **Try the simple model first.** Fine-tuned BERT and TF-IDF with a linear SVM were level: 97.4% and 97.3%.
+3. **Build the evaluation before the model.** The v1 matcher had no labelled answers, so I couldn't
+   say how often it was right. It was 52.6%. v2 started with labelling rules, a hand-labelled set and a
+   split by date.
+4. **Let the system say "I don't know".** v1 had no threshold for "no match". Of the 153 test lines, 57
+   have no single right code in the catalogue.
+5. **Decide what counts as success before looking.** The test run and the promotion gate had rules
+   fixed in advance, which is why this page reports misses.
+
+## Limits
+
+- **Internal doors only.** They're about a quarter of the invoice lines. Locks, handles and hinges are
+  about half, and need their own catalogues.
+- **Small samples.** 155 development and 153 test lines, labelled by one person. The test precision
+  could plausibly be anywhere from 87% to 98%.
+- **One company's invoices**, matched to three suppliers (LPD, Deanta and XL Joinery).
+- **Some codes are generated.** 1,237 of the 3,822 are built from the product's attributes, including
+  every Deanta door, because Deanta publishes no codes.
 
 ## Setup
 
@@ -82,13 +183,22 @@ no invoice text, line ids or product codes.
 ## Repository layout
 
 ```
-src/resolver/           v2 package (catalogue/, gold/, baselines/, normalise/, retrieve/, llm/, eval/)
+src/resolver/           v2 package
+  catalogue/ normalise/ retrieve/ llm/ decide/   the pipeline
+  serve/                                         API, reviewer page, monitoring
+  gold/ eval/ audit/ baselines/                  labelling, evaluation, v1 baselines
+  learn/ analytics/                              retraining loop; backfill and drift test
 catalogue/              door catalogue v1 (3,822 variants) + manifest + data card
-tests/                  v2 tests + characterisation tests of the v1 parser + a PII guard
-docs/                   audit, research, plan
+eval/                   labelling guidelines (the labelled lines are private)
+notebooks/              analytics on the backfilled invoices
+tests/                  v2 tests, characterisation tests of the v1 parser, a PII guard
+docs/                   results, calibration, learning loop, drift test, v1 audit, plan
 legacy/classifier/      v1 category classifier (scripts, FastAPI demo, notebooks, reports)
 legacy/product_matcher/ v1 catalogue scrapers, cleaners, attribute parser, fuzzy matcher
 ```
+
+The design background is in [`docs/02_research_and_approaches.md`](docs/02_research_and_approaches.md)
+and the phased plan in [`docs/03_plan.md`](docs/03_plan.md).
 
 Legacy scripts can be run from any directory; paths resolve relative to each script.
 The v1 MLflow store (`legacy/classifier/mlruns`, not committed) records absolute artifact

@@ -278,7 +278,8 @@ as separate versions, each with its own before/after numbers:
       (25 Dec 2026). One record per line with cost and timing; no separate tracing system.
 - [x] Simulated drift test: hold out one supplier range, add it later, and show the
       NO_MATCH spike and recovery after the catalogue update (26 Dec 2026, `docs/drift_test.md`).
-- [ ] `docs/results.md` final; README architecture diagram; a "v1 → v2: what I learned" section.
+- [x] `docs/results.md` final; README architecture diagram; a "v1 → v2: what I learned" section
+      (26 Dec 2026).
 
 **Total:** about 18–25 days of focused work for phases 0–8, all on CPU at about £0. Phase 9
 is future work.
@@ -320,4 +321,17 @@ is future work.
       (no invoice IDs, amounts or customer fields).
 - [ ] Data card states that supplier catalogue data was scraped from public pages, and that
       Deanta keys are synthetic.
-- [ ] README written for an external reader, with the results table and the architecture diagram.
+- [x] README written for an external reader, with the results table and the architecture diagram
+      (26 Dec 2026).
+- [ ] README examples replaced with recorded service output. They are labelled as illustrative,
+      because the stored API key was rejected (401) on 26 Dec 2026.
+- [ ] **No whole invoice lines in committed files.** A scan on 26 Dec 2026 (lines of 4+ words and
+      15+ characters, compared ignoring case and spacing) cleared the README and `01_current_state.md`
+      and still matches 19 files. Some matches may be coincidence, so review each one:
+      `docs/02_research_and_approaches.md`, `eval/LABELLING_GUIDELINES.md`; notebooks
+      `clustering`, `attempt1`, `testing` (clear their outputs too); `xljoinery_clean.py`,
+      `normalise/dimensions.py`, `llm/prompts/extract_v2.md` (**editing it invalidates every cached
+      answer**, so decide first); and 11 test files (`test_build`, `test_baselines`, `test_recheck`,
+      `test_search`, `test_v1_parser`, `test_llm`, `test_dimensions`, `test_parse`, `test_pii`,
+      `test_hybrid`, `serve/test_app`). Old commits hold these lines too.
+- [ ] Decide whether `01_current_state.md` should name the company (the README doesn't).

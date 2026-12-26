@@ -7,13 +7,14 @@ Written October 2026, looking back at work done in late 2025 on data from a summ
 
 ## 1. The business problem
 
-Staff wrote free-text descriptions on invoices instead of using product codes, e.g.
+Staff wrote free-text descriptions on invoices instead of using product codes. For example
+(invented lines in the same style):
 
 ```
-[invoice line removed]
-[invoice line removed]
-[invoice line removed]
-[invoice line removed]
+2 no. ely oak prefin 27 x 78
+mexicano wht primed 762x1981 cut down to 1900
+3in chrome tube latch x4 pls
+oak fire door 33in, customer to confirm style
 ```
 
 Consequences: no stock tracking from sales, and no reliable sales analytics
@@ -96,8 +97,7 @@ went from 0.118 to 0.047).
   models drop to **90.2% (SVM) / 90.9% (BERT)**, CIs about ±3.5 pt. That's the honest headline.
 - **There's leakage through repeated text.** 24% of test rows have an exact-duplicate
   description in train. The invoice-level split doesn't prevent this.
-- **Some labels are wrong**, e.g. *"[invoice line removed]"* (a paint) is
-  labelled `Hinge`.
+- **Some labels are wrong**, e.g. a tin of paint is labelled `Hinge`.
 - **Fire doors were filed under "Other".** The keyword rule `"fd30" → Other` sent 382
   door-sized lines (mostly FD30 internal doors) to "Other", so the v1 matcher, which only ran on
   "Internal Door" lines, never saw them.
@@ -177,7 +177,7 @@ and the buckets were checked by eye.
   inspection, with no validation set to tune or test them against.
 - **It always returns a best match**, even at a score of 20, because there is no
   "no match" threshold. The score-bucket CSVs show the low end is mostly wrong
-  (e.g. *"[invoice line removed]"* → *Deanta Cambridge Oak*).
+  (e.g. a softwood ledged-and-braced door matched to *Deanta Cambridge Oak*).
 - **The parser is brittle.** It handles only two dimensions, ignores thickness, and has no
   handling for feet-and-inches (`2'6`). "Altered to 1840 high" gets read as a size, which kills
   candidates. The imperial map has no 35 (thickness).

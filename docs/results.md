@@ -4,9 +4,9 @@
 
 ## Headline: the one-time test run (phase 5)
 
-**56.9% of door-supplier invoice lines coded automatically at 93.1% precision (exact 95% lower bound 86.8%), 12.4% sent to review with the top 3, 82.7% NO_MATCH F1, £0.46 per 1,000 lines.**
+**56.9% of door lines coded automatically at 93.1% precision (exact 95% lower bound 86.8%), 12.4% sent to review with the top 3, 82.7% NO_MATCH F1, £0.46 per 1,000 lines.**
 
-_Test split, 153 lines (96 with a code, 57 without), newest invoices. Run once on 2026-12-24 with b5 (`judge_v4`) and the decision policy frozen on dev on 15 Dec 2026 (`DEFAULT_POLICY`: ASSIGN on the judge's medium or high pick, REVIEW vs NO_MATCH on the retrieval score). Nothing was fitted or changed on test. £ at $1 = £0.80._
+_Test split, 153 door lines (96 with a code, 57 without), from the newest invoices: repeated texts counted once, sampled with a minimum per v1-score group so hard lines are included. Run once on 2026-12-24 with b5 (`judge_v4`) and the decision policy frozen on dev on 15 Dec 2026 (`DEFAULT_POLICY`: ASSIGN on the judge's medium or high pick, REVIEW vs NO_MATCH on the retrieval score). Nothing was fitted or changed on test. £ at $1 = £0.80._
 
 | | Test | 95% CI | Dev (default run) |
 |---|--:|--:|--:|
@@ -23,11 +23,79 @@ _Test split, 153 lines (96 with a code, 57 without), newest invoices. Run once o
 | Lines with a code lost to NO_MATCH | 4 | — | 4 |
 | $ / 1k lines | 0.569 | — | 0.595 |
 | ms / line | 3,770 | — | 3,878 |
-| v1 classifier (no threshold, no review step): coverage / precision | 88.2% / 52.6% | [44.4%, 61.5%] | 83.2% / 51.2% |
+| v1 product matcher (no threshold, no review step): coverage / precision | 88.2% / 52.6% | [44.4%, 61.5%] | 83.2% / 51.2% |
 
 Precision on test is 93.1%, below the 98% target: 6 of 87 assigned lines got a wrong code, where dev had 0 of 78. Dev is expected to look better than test. The judge prompt was tuned on dev, and dev labels were corrected where the model disagreed (test labels were audited only by model-independent checks). On dev, ASSIGN coverage across the three judge runs was 50.3% to 51.6%. With about 150 lines per split, one line is 0.7 points, so read the intervals, not the second digit.
 
 <!-- /headline -->
+
+<!-- notes: hand-written, kept when this file is regenerated -->
+
+## Against the targets
+
+The targets were set in [`03_plan.md`](03_plan.md) before any v2 model was built.
+
+| Target | Test result | |
+|---|--:|---|
+| At least 98% of assigned codes correct | 93.1% | **missed** |
+| At least 60% of door lines coded automatically | 56.9% | **missed** |
+| NO_MATCH F1 at least 85% | 82.7% | **missed** |
+| Top-3 accuracy at least 95% | 95.8% | met |
+| p95 latency under 3 s with the LLM | mean 3.8 s | p95 not measured; the mean is already over |
+
+The result stands as published. Any fix aimed at the 6 wrong codes would be tuned on dev, measured
+on test, and then confirmed on fresh lines, because the test result is what prompted it.
+
+## Which version each number describes
+
+`policy_v1` is the decision policy frozen on dev on 15 Dec 2026. `policy_v2` is v1 plus the
+missing-range check, added on 26 Dec 2026 after the drift test. **The service runs `policy_v2`,
+which hasn't been measured on test.**
+
+| Result | Split | Decision policy |
+|---|---|---|
+| Headline and targets above | test | `policy_v1` |
+| [Calibration](calibration.md) | dev | `policy_v1` |
+| Leaderboard and ablations below | dev | none: a threshold is fitted per system for 98% precision |
+| [Learning loop](learning_loop.md) | dev | none: it compares retrieval rankings |
+| [Drift test](drift_test.md) | unlabelled 2022 lines | `policy_v2`, with `policy_v1` alongside for the held-out lines |
+
+That is also why coverage for the same system on dev is 50.3% in the headline table and 51.0% in
+the leaderboard: the first uses the frozen policy, the second a fitted threshold.
+
+On dev, `policy_v2` blocks no correct code in any of the three judge runs, so it doesn't improve
+the dev score either. It is protection against a case dev doesn't contain.
+
+## Later results in short
+
+**Calibration (dev, [details](calibration.md)).** The judge's high and medium picks were wrong once in
+237 answers over three runs of the same 155 lines, so there was nothing for a calibration curve to
+learn. The policy is two thresholds: assign on medium or high, and when the judge picks nothing, use
+the retrieval score to choose between REVIEW and NO_MATCH. Dev was too optimistic: 0 of 78 wrong
+there, 6 of 87 on test.
+
+**Learning loop (dev, [details](learning_loop.md)): nothing was promoted.** Each candidate had to beat
+the rules-only retriever's 83 of 96 correct first picks by a sign test at p ≤ 0.05.
+
+| Candidate | Correct first picks | Fixed / broken | p | Outcome |
+|---|--:|--:|--:|---|
+| Off-the-shelf MiniLM embeddings | 76 | 2 / 9 | 0.994 | rejected |
+| MiniLM fine-tuned on weak labels | 82 | 0 / 1 | 1.000 | rejected |
+| Fine-tuned MiniLM + learned fusion | 87 | 5 / 1 | 0.109 | rejected |
+
+Learned fusion looks promising, but six changed lines can't rule out luck. It needs new labelled
+lines, not a looser gate.
+
+**Drift ([details](drift_test.md)).** With the largest range (Ely) removed from the catalogue, NO_MATCH
+rose from 35.6% to 63.1% on the same 236 lines, so the gap is easy to see. But 14 of the 82 Ely lines
+got **a confident code for a different door**, which the rates alone would hide. The extraction had
+already reported the missing range on all 14, and `policy_v2` now uses that to send them to REVIEW.
+The check was designed after seeing those 14 lines, so this shows it works as intended, not how it
+would do on another range.
+
+<!-- /notes -->
+
+## Leaderboard (dev)
 
 _Generated by `resolver.eval.run --publish` on 2026-12-14. Gold labels: **308 of 500** sampled items labelled; small sample, so read the confidence intervals._
 

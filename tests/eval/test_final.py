@@ -160,7 +160,8 @@ def test_headline_survives_the_leaderboard_and_ablations(
     monkeypatch.setattr(run, "RESULTS_PATH", out)
     monkeypatch.setattr(final, "RESULTS_PATH", out)
     out.write_text(
-        f"# Results\n\nold leaderboard\n\n{run.ABLATIONS_MARKER}\n\n## Ablations\n",
+        f"# Results\n\n{run.NOTES_START}\nby hand\n{run.NOTES_END}\n\nold leaderboard\n\n"
+        f"{run.ABLATIONS_MARKER}\n\n## Ablations\n",
         encoding="utf-8",
     )
     final.publish(record())
@@ -170,8 +171,10 @@ def test_headline_survives_the_leaderboard_and_ablations(
     run.publish([], 0, 0)  # regenerating the leaderboard keeps the headline
     text = out.read_text(encoding="utf-8")
     assert final.HEADLINE_START in text and "## Ablations" in text
+    assert "old leaderboard" not in text and text.count("by hand") == 1  # and the notes
     final.publish(record())  # publishing again replaces it, doesn't duplicate it
-    assert out.read_text(encoding="utf-8").count(final.HEADLINE_START) == 1
+    text = out.read_text(encoding="utf-8")
+    assert text.count(final.HEADLINE_START) == 1 and text.count("by hand") == 1
 
 
 def test_v1_summary_counts_no_code_lines_against_it() -> None:
@@ -187,7 +190,7 @@ def test_headline_states_the_target_and_v1() -> None:
     rec["v1"]["dev"] = rec["v1"]["test"]  # type: ignore[index]
     text = "\n".join(final.headline_md(rec))
     assert "below the 98% target" in text  # synthetic precision is 50%
-    assert "v1 classifier" in text
+    assert "v1 product matcher" in text
 
 
 def test_headline_reads_like_the_phase_5_exit_form() -> None:
