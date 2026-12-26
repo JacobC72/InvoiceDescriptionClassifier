@@ -196,6 +196,10 @@ file is the short operational view, and the two are kept consistent.
   14 wrong drift codes, 0 of the other 56, 0 dev codes in 3 runs, and 2 of 983 backfill codes (both
   look wrong). Limits: it was narrowed after seeing those numbers, on one drift range, and it
   doesn't improve dev accuracy. The published test result describes the version without it.
+- **What the repo says in public** (26 Dec 2026, the user approved). The company isn't named ("a UK door
+  supplier"). `extract_v2.md` keeps the one example that matches an invoice line: it's an invented,
+  generic line, and editing the prompt would invalidate every cached answer (about $1.50). README
+  examples are recorded output, chosen to show each kind of answer, and one of them is a miss.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -260,9 +264,11 @@ file is the short operational view, and the two are kept consistent.
       21-41%), and 14 of 82 Ely lines are assigned to another range
 - [x] Phase 8: missing-range check in the service (`resolver.decide.missing_range`, `policy_v2`; 26
       Dec 2026): 14 of 14 wrong drift codes go to REVIEW, no correct dev code lost
-- [x] Phase 8: write-up (README, `docs/results.md`; 26 Dec 2026). README examples are illustrative
-      until the API key works
-- [ ] Pre-publication checklist (`docs/03_plan.md` §6)
+- [x] Phase 8: write-up (README, `docs/results.md`; 26 Dec 2026). README examples are recorded
+      output since the API key was replaced the same day
+- [x] Pre-publication checklist, part 1 (26 Dec 2026): no whole invoice lines in the committed files
+      (`tests/test_no_invoice_text.py`), notebook outputs cleared, company not named
+- [ ] Pre-publication checklist, part 2: the git history (`docs/03_plan.md` §6, first item)
 
 ## Open questions from the labelling notes (dev only)
 These need a decision (via `/replan` where they change the plan):
@@ -309,29 +315,32 @@ These need a decision (via `/replan` where they change the plan):
    a resemblance test (see Decisions).
 
 ## Next task
-**The pre-publication checklist (`docs/03_plan.md` §6), first part: remove invoice text from the
-committed files.** $0, except the README examples (about $0.003).
-1. Ask the user for a working `ANTHROPIC_API_KEY` in `.env` (the stored one gave 401 on 26 Dec), then
-   run the README's four invented lines through `Resolver`, replace the illustrative answers with the
-   real ones, and remove the "illustrate" note. Skip this if there's no key yet.
-2. Review the 19 files listed in the checklist and replace real lines with invented ones. Tests must
-   still test the same thing. Clear the v1 notebooks' outputs.
-3. Before touching `extract_v2.md`, show the user the choice: any edit invalidates every cached
-   answer (about $1.5 to pay again), so the match may be better left if it's coincidence.
-4. Ask whether `docs/01_current_state.md` should name the company.
-5. Show the user the plan first, and don't make the repo public: that's the user's step.
+**The pre-publication checklist, part 2: the git history.** $0.
+The files are clean, but old commits still hold whole invoice lines (notebook outputs, tests, docs) and
+the company's name (`docs/01_current_state.md`, added in b5282a6).
+1. Show the user the choice: (a) a new public repo that starts from one clean commit, keeping this one
+   private (recommended: nothing old can leak, but the public repo doesn't show the commit history);
+   (b) rewrite this history with `git filter-repo --replace-text`, then delete and recreate the GitHub
+   repo (keeps the commits, but every old wording has to be found).
+2. Prepare the chosen option locally, in a separate folder. Never rewrite this working copy.
+3. Read the v1 notebooks' text once as an outsider would: `attempt1.ipynb` has pasted AI-assistant text.
+4. Don't create, push or publish a repo: those are the user's steps. Give them the commands.
 
 Done when:
-1. A scan of every committed text file against the invoice data finds no whole line, or each match
-   left is listed with a reason.
-2. `uv run pytest`, ruff and mypy are clean, and the dev numbers are unchanged.
-3. Each item in `docs/03_plan.md` §6 is ticked or has a stated next step. Test isn't touched.
+1. In the prepared repo, a scan of **every commit** finds no invoice lines beyond the allowed matches,
+   no company name, and no contact details.
+2. `uv run pytest`, ruff and mypy pass there, with the private data absent (as CI runs them).
+3. The user has the exact commands for publishing, and the checklist's first item is ticked or waits
+   only on them.
 
 Gotchas:
-- The invoice-text scan was a throwaway script: `load_lines()["Description"]`, lowercased with spaces
-  collapsed, lines of 4+ words and 15+ characters, searched for in each `git ls-files` text file
-  (needs `PYTHONPATH=.`). Print counts for test-period lines, not text. `tests/test_no_pii.py`
-  only looks for contact details, so it doesn't catch this.
+- `tests/test_no_invoice_text.py` scans the files as they are now, not old commits. `find_lines` and
+  `searchable` in it can be reused on `git show` output. It prints files and line numbers, never
+  text, because some lines are from the test period. New test examples: use an invented range
+  ("zorvan") unless the test needs a real one.
+- `resolver.eval.final --dry-run` refuses to run now that the test record exists. To check the dev
+  numbers, use `resolver.eval.run --system all --with-llm` with
+  `RESOLVER_LLM_BUDGET_PER_RUN_USD=0` and no `--publish`.
 - `docs/results.md`: hand-written text goes between the `notes` markers. Everything else there is
   rewritten by the publish commands.
 - Policy versions: the missing-range check is in `Resolver` only. `resolver.eval` (calibrate, final,
@@ -397,7 +406,7 @@ Gotchas:
   app needs `uv sync --group tools` (Streamlit), as plain `uv sync` removes it. After
   moving the folder, run `uv run pre-commit install` or commits fail with "pre-commit not
   found".
-- Spend is $1.533 of the $4 cap ($1 per run by default). The backfill cost $0.880, the test
+- Spend is $1.539 of the $4 cap ($1 per run by default). The backfill cost $0.880, the test
   run $0.087, the drift test $0.080. The Anthropic Console is ground truth (one ~$0.0004 call from the first paid run isn't in the ledger).
 - Judge noise: the pick changes on 8 of 155 dev lines between runs, so a difference worth
   less than ~5% of lines is noise.

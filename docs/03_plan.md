@@ -315,23 +315,27 @@ is future work.
   from all history with `git filter-repo`. A full history scan is clean. Before going public,
   delete and recreate the GitHub repo (or ask GitHub support to purge cached views), because
   GitHub can keep old commits reachable by hash after a force-push.*
-- [ ] `clusters.csv` and any notebook outputs scrubbed of addresses, names, phones and emails;
-      add a PII scan test to CI (regex for emails, UK phones, postcodes).
-- [ ] Gold set: either kept private, or published as descriptions only after PII scrubbing
-      (no invoice IDs, amounts or customer fields).
-- [ ] Data card states that supplier catalogue data was scraped from public pages, and that
-      Deanta keys are synthetic.
+  *Still open (26 Dec 2026): the raw files are out of the history, but old commits still hold whole
+  invoice lines (notebook outputs, tests, docs) and the company's name. **Next step:** the user
+  chooses between a new public repo that starts from one clean commit (recommended) and rewriting
+  the history with `git filter-repo`.*
+- [x] `clusters.csv` and any notebook outputs scrubbed of addresses, names, phones and emails;
+      add a PII scan test to CI (regex for emails, UK phones, postcodes). *`tests/test_no_pii.py`;
+      all notebook outputs cleared 26 Dec 2026, and a test keeps them cleared.*
+- [x] Gold set: either kept private, or published as descriptions only after PII scrubbing
+      (no invoice IDs, amounts or customer fields). *Kept private (gitignored).*
+- [x] Data card states that supplier catalogue data was scraped from public pages, and that
+      Deanta keys are synthetic. *`catalogue/DATACARD.md`.*
 - [x] README written for an external reader, with the results table and the architecture diagram
       (26 Dec 2026).
-- [ ] README examples replaced with recorded service output. They are labelled as illustrative,
-      because the stored API key was rejected (401) on 26 Dec 2026.
-- [ ] **No whole invoice lines in committed files.** A scan on 26 Dec 2026 (lines of 4+ words and
-      15+ characters, compared ignoring case and spacing) cleared the README and `01_current_state.md`
-      and still matches 19 files. Some matches may be coincidence, so review each one:
-      `docs/02_research_and_approaches.md`, `eval/LABELLING_GUIDELINES.md`; notebooks
-      `clustering`, `attempt1`, `testing` (clear their outputs too); `xljoinery_clean.py`,
-      `normalise/dimensions.py`, `llm/prompts/extract_v2.md` (**editing it invalidates every cached
-      answer**, so decide first); and 11 test files (`test_build`, `test_baselines`, `test_recheck`,
-      `test_search`, `test_v1_parser`, `test_llm`, `test_dimensions`, `test_parse`, `test_pii`,
-      `test_hybrid`, `serve/test_app`). Old commits hold these lines too.
-- [ ] Decide whether `01_current_state.md` should name the company (the README doesn't).
+- [x] README examples replaced with recorded service output (26 Dec 2026), including one miss.
+- [x] **No whole invoice lines in committed files** (26 Dec 2026). `tests/test_no_invoice_text.py`
+      scans every text file for invoice lines of 4+ words and 15+ characters, ignoring case and
+      spacing. It needs the private data, so it runs locally and skips in CI. Matches left, with reasons:
+      - 8 supplier catalogue files (`catalogue_v1.csv` and 7 in `legacy/product_matcher/data/`):
+        public product names and sizes that staff also typed.
+      - `xljoinery_clean.py`, `dimensions.py`, `test_build`, `test_baselines`, `test_search`,
+        `test_recheck` and the scan's own test: the match is only a size, or a fire rating and a size.
+      - `llm/prompts/extract_v2.md`: one invented example that staff also happened to type. Editing it
+        would invalidate every cached answer.
+- [x] `01_current_state.md` no longer names the company (the user's call, 26 Dec 2026).

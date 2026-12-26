@@ -658,3 +658,20 @@ Spend: $0 (total still $1.533).
 Tests: 374 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
 Decided: none.
 Next: the pre-publication checklist, starting with invoice text in committed files.
+
+## 2026-12-26 · Pre-publication checklist, part 1: invoice text in the files
+Did: The new API key works. Ran the README's four invented lines through `Resolver`: three answers were
+as written, but the glazed Ely line gave NO_MATCH, not REVIEW. The README now shows real output, keeps
+that line as a miss, and has a new REVIEW example (the fifth line tried).
+Scanned the files: 27 matched, not 19; the other 8 are public supplier data. Reworded lines in 8 test
+files, 2 docs and `testing.ipynb`, cleared the outputs of 6 v1 notebooks, and took the company's name out
+of `01_current_state.md`. Added `tests/test_no_invoice_text.py` (1.6 s; skips without the private data),
+and the no-outputs test now covers the v1 notebooks. The matches left are listed with reasons in
+`docs/03_plan.md` §6.
+Checked: a separate scanner found the same remaining matches. All 8 dev systems re-scored from the cache
+(0 API calls) match `docs/results.md`. Test wasn't touched.
+Not done: old commits still hold the lines and the company's name.
+Spend: $0.0066 (total $1.539).
+Tests: 377 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
+Decided: `extract_v2.md` stays as it is; the company isn't named (both the user).
+Next: the git history: a fresh public repo or a rewrite, the user's choice.
