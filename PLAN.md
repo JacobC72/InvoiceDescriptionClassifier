@@ -260,7 +260,8 @@ file is the short operational view, and the two are kept consistent.
       21-41%), and 14 of 82 Ely lines are assigned to another range
 - [x] Phase 8: missing-range check in the service (`resolver.decide.missing_range`, `policy_v2`; 26
       Dec 2026): 14 of 14 wrong drift codes go to REVIEW, no correct dev code lost
-- [ ] Phase 8: write-up
+- [x] Phase 8: write-up (README, `docs/results.md`; 26 Dec 2026). README examples are illustrative
+      until the API key works
 - [ ] Pre-publication checklist (`docs/03_plan.md` §6)
 
 ## Open questions from the labelling notes (dev only)
@@ -280,7 +281,8 @@ These need a decision (via `/replan` where they change the plan):
 5. **Fresh held-out set, for changes a test result prompted** (benchmark rule (e)).
    Candidate: invoices dated after the current test split. When and how big? Not needed
    until such a change is planned.
-6. **Precision on test (93.1%) is below the 98% target.** Options for the user: accept the
+6. **Precision on test (93.1%) is below the 98% target.** Coverage (56.9%, target 60%) and NO_MATCH
+   F1 (82.7%, target 85%) also missed, as the write-up says. Options for the user: accept the
    result and frame it in the write-up, or plan a precision fix: tuned on dev, benchmarked
    on test, then confirmed on a fresh set (question 5), because the test result is what
    prompted it. Analysing the 6 wrong assigns line by line would still mean reading test
@@ -307,26 +309,31 @@ These need a decision (via `/replan` where they change the plan):
    a resemblance test (see Decisions).
 
 ## Next task
-**Phase 8, part 4: the write-up.** $0. (If the user would rather label the 95 dev items first, open
-question 10 comes before this.)
-1. `docs/results.md`: final version, linking the calibration, learning-loop and drift results.
-2. README: an architecture diagram, the headline result, and a "v1 to v2: what I learned"
-   section. The example at the top shows "p=0.97", which the system doesn't output: fix it.
-3. Say plainly what didn't work: the 98% precision target was missed on test, nothing in phase 7
-   was promoted, and the drift test found confident wrong codes (then a check was added).
-4. Say which version each number describes: the test result and `docs/calibration.md` are
-   `policy_v1`; the service now runs `policy_v2` (v1 plus the missing-range check).
-5. Show the user an outline first.
+**The pre-publication checklist (`docs/03_plan.md` §6), first part: remove invoice text from the
+committed files.** $0, except the README examples (about $0.003).
+1. Ask the user for a working `ANTHROPIC_API_KEY` in `.env` (the stored one gave 401 on 26 Dec), then
+   run the README's four invented lines through `Resolver`, replace the illustrative answers with the
+   real ones, and remove the "illustrate" note. Skip this if there's no key yet.
+2. Review the 19 files listed in the checklist and replace real lines with invented ones. Tests must
+   still test the same thing. Clear the v1 notebooks' outputs.
+3. Before touching `extract_v2.md`, show the user the choice: any edit invalidates every cached
+   answer (about $1.5 to pay again), so the match may be better left if it's coincidence.
+4. Ask whether `docs/01_current_state.md` should name the company.
+5. Show the user the plan first, and don't make the repo public: that's the user's step.
 
 Done when:
-1. Every number in the README and `docs/results.md` matches its source file.
-2. A reader who doesn't know the project can tell from the README what it does, how well, and
-   its limits.
-3. No invoice text is committed; `uv run pytest`, ruff and mypy are clean. Test isn't touched.
-
-After it: the pre-publication checklist (`docs/03_plan.md` §6).
+1. A scan of every committed text file against the invoice data finds no whole line, or each match
+   left is listed with a reason.
+2. `uv run pytest`, ruff and mypy are clean, and the dev numbers are unchanged.
+3. Each item in `docs/03_plan.md` §6 is ticked or has a stated next step. Test isn't touched.
 
 Gotchas:
+- The invoice-text scan was a throwaway script: `load_lines()["Description"]`, lowercased with spaces
+  collapsed, lines of 4+ words and 15+ characters, searched for in each `git ls-files` text file
+  (needs `PYTHONPATH=.`). Print counts for test-period lines, not text. `tests/test_no_pii.py`
+  only looks for contact details, so it doesn't catch this.
+- `docs/results.md`: hand-written text goes between the `notes` markers. Everything else there is
+  rewritten by the publish commands.
 - Policy versions: the missing-range check is in `Resolver` only. `resolver.eval` (calibrate, final,
   run) still measures `policy_v1`, on purpose. The backfill database is v1 too: 2 of its 983 ASSIGNs
   would now be REVIEW, and re-running the backfill doesn't update stored rows.

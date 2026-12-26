@@ -640,3 +640,21 @@ unchanged.
 Tests: 374 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
 Decided: none beyond the replan.
 Next: phase 8, part 4: the write-up (outline to the user first).
+
+## 2026-12-26 · Phase 8 part 4: the write-up
+Did: Rewrote the README for an outside reader (examples, v1 against v2, targets, Mermaid diagram, what
+didn't work, v1 to v2, limits). `docs/results.md` gained a hand-written block (targets, which policy
+version each number describes, calibration / learning loop / drift in short) that `run`, `final` and
+`ablations` keep when they republish, with a test. Fixed two labels in the headline: the v1 row is the
+product matcher, not the classifier, and the lines are door lines from a stratified sample. The test
+record is unchanged and test wasn't run.
+Found: the README's three examples and 6 lines in `docs/01_current_state.md` were real invoice text;
+all replaced with invented lines. 19 more committed files still match (listed in `docs/03_plan.md` §6).
+Coverage and NO_MATCH F1 also missed their targets, which hadn't been said before.
+The stored API key was rejected (401), so the README examples are labelled illustrative, not output.
+Checked: a script compared the README and results numbers with their source files (0 mismatches) and
+the examples with the invoice data (0 matches). The diagram was rendered in headless Edge.
+Spend: $0 (total still $1.533).
+Tests: 374 passed, 3 xfailed (run in three parts); ruff, ruff format and mypy clean.
+Decided: none.
+Next: the pre-publication checklist, starting with invoice text in committed files.
