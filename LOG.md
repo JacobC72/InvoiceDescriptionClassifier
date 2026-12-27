@@ -697,3 +697,11 @@ Checked: GitHub serves the commit that was tested, CI passed, and the old repo's
 found there. The private backup of the original history is complete (`git bundle verify`).
 Spend: $0.
 Next: the user picks the next piece of work (precision, more dev labels, or stage 2).
+
+## 2026-12-27 · Replan: a portfolio demo page before stage 2
+Did: No code. The user wants a page for their portfolio site that introduces the product and shows it
+working on example invoices, because visitors can't write door lines themselves.
+Decided (the user): precision is accepted as written up; the demo replays recorded answers in a
+self-contained `demo/` folder; its lines are invented but name real catalogue products. The README GIF
+comes after the page, and stage 2 after that.
+Next: build the demo page.

@@ -200,6 +200,16 @@ file is the short operational view, and the two are kept consistent.
   supplier"). `extract_v2.md` keeps the one example that matches an invoice line: it's an invented,
   generic line, and editing the prompt would invalidate every cached answer (about $1.50). README
   examples are recorded output, chosen to show each kind of answer, and one of them is a miss.
+- **Precision is accepted as written up** (27 Dec 2026, the user's call). 93.1% on test against the 98%
+  target stays the published result, with no fix planned. Reason: the miss is reported openly, and the
+  time is better spent building.
+- **The portfolio demo replays recorded answers** (27 Dec 2026, the user approved). `demo/` is a
+  self-contained static page that the user will copy to their portfolio site. Example invoices are run
+  through the real service once and the saved output is replayed, and the page says so. Reasons: visitors
+  can't write a door line themselves, and a static page is free, instant and exposes no API key. The live
+  reviewer page (`GET /`) stays as it is.
+- **The demo's lines are invented but name real catalogue products** (27 Dec 2026, the user left the choice
+  open). Reason: they read realistically, and "no invoice text in committed files" keeps holding.
 
 ## Status
 - [x] Phase 0: repo hygiene, tooling, CI, PII guard, history purge
@@ -255,6 +265,8 @@ file is the short operational view, and the two are kept consistent.
       94 -> 94. 3 of 4 dev configurations used
 - [x] Phase 7: retrain → gate → promote command (`resolver.learn.promote`: manifest, ONNX
       export; 24 Dec 2026). Real run on configuration 3: **not promoted**, 83 / 94 / 91 unchanged
+- [ ] Demo page for the portfolio site (`demo/`, recorded answers)
+- [ ] README demo (GIF of the demo page), after the user approves the page
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
       unless that answer arrives early.
@@ -290,12 +302,8 @@ These need a decision (via `/replan` where they change the plan):
 5. **Fresh held-out set, for changes a test result prompted** (benchmark rule (e)).
    Candidate: invoices dated after the current test split. When and how big? Not needed
    until such a change is planned.
-6. **Precision on test (93.1%) is below the 98% target.** Coverage (56.9%, target 60%) and NO_MATCH
-   F1 (82.7%, target 85%) also missed, as the write-up says. Options for the user: accept the
-   result and frame it in the write-up, or plan a precision fix: tuned on dev, benchmarked
-   on test, then confirmed on a fresh set (question 5), because the test result is what
-   prompted it. Analysing the 6 wrong assigns line by line would still mean reading test
-   labels, which stays forbidden.
+6. ~~Precision on test (93.1%) is below the 98% target~~: resolved 27 Dec 2026, accepted as written up
+   (see Decisions).
 7. **Suppliers and codes per family.** For each non-door family, which suppliers are on the
    invoices, and do they publish product codes? The user will ask someone. Without public
    codes, a family may only get family-level answers or synthetic keys (as Deanta doors did).
@@ -318,16 +326,23 @@ These need a decision (via `/replan` where they change the plan):
    a resemblance test (see Decisions).
 
 ## Next task
-**Choose what comes next (`/replan`).** The planned work is done and the repo is public. Every item left
-needs the user's decision or input first:
-1. **Precision on test (93.1%, target 98%)**: accept it as written up, or plan a fix on dev, confirmed on a
-   fresh held-out set (open questions 5 and 6).
-2. **Label the 95 unlabelled dev items** to settle learned fusion (open question 10). Agree how the new
-   lines are scored before labelling.
-3. **Stage 2, ironmongery**: blocked until the user knows the suppliers and whether they publish codes
-   (open question 7).
+**Build the demo page (`demo/`).** At most $0.05 of API calls.
+A standalone page for the user's portfolio site: it introduces the product, says how to use it, and shows
+example invoices. Out of scope: CSV, Xero, ironmongery, the live reviewer page.
+1. Write about 3 example invoices (about 25 lines in all). Lines are invented, name real catalogue
+   products, and include some that aren't doors. Customers and prices are invented too.
+2. Record the service's answers with a script that uses `Resolver`, and save them for the page to replay.
+   Don't swap lines to hide mistakes.
+3. The page: intro, how to use it, an invoice picker, and an invoice table (Item, Description, Qty, Price,
+   Amount) in our own styling. "Find codes" fills Item: ASSIGN shows the code, REVIEW offers the options,
+   NO_MATCH says so. An info button gives the reason, using only what the service returned.
+4. The page says that the invoices are invented and the answers recorded.
 
-Done when: the user has picked one, and this section holds its steps and "done when" criteria.
+Done when:
+1. The page works from a plain static server, on desktop and mobile widths, and with a keyboard.
+2. The examples show ASSIGN, REVIEW and NO_MATCH, including at least one miss.
+3. A test checks that every answer shown is the recorded service output.
+4. The user has looked at the page and approved it.
 
 Gotchas:
 - **The repo is public: every push is published.** Run the tests here before pushing, because the
