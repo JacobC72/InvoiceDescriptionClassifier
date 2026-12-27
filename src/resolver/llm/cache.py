@@ -34,13 +34,17 @@ class ResponseCache:
         # one statement at a time on the shared connection.
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._lock = threading.Lock()
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
-        )
-        columns = {row[1] for row in self._db.execute("PRAGMA table_info(responses)")}
-        for column in ("cost_usd", "latency_s"):  # migrate caches made before these existed
-            if column not in columns:
-                self._db.execute(f"ALTER TABLE responses ADD COLUMN {column} REAL DEFAULT 0")
+        with self._db:
+            # Take the write lock before looking at the columns: workers may open a new cache at
+            # the same moment, and two of them would add the same column.
+            self._db.execute("BEGIN IMMEDIATE")
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            columns = {row[1] for row in self._db.execute("PRAGMA table_info(responses)")}
+            for column in ("cost_usd", "latency_s"):  # migrate caches made before these existed
+                if column not in columns:
+                    self._db.execute(f"ALTER TABLE responses ADD COLUMN {column} REAL DEFAULT 0")
 
     def get(self, key: str) -> CachedResponse | None:
         with self._lock:

@@ -2,7 +2,9 @@
 
 import json
 import sqlite3
+import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -133,6 +135,27 @@ def test_cache_works_from_other_threads(tmp_path: Path) -> None:
         list(pool.map(lambda i: cache.put(f"k{i}", "v"), range(20)))
         hits = list(pool.map(lambda i: cache.get(f"k{i}"), range(20)))
     assert len(cache) == 20 and all(h is not None for h in hits)
+
+
+class SlowToLook(sqlite3.Connection):
+    """Pauses after reading the column list, so that workers overlap there every time."""
+
+    def execute(self, sql: str, *args: Any) -> Any:
+        result = super().execute(sql, *args)
+        if not sql.startswith("PRAGMA table_info"):
+            return result
+        rows = result.fetchall()
+        time.sleep(0.05)
+        return rows
+
+
+def test_a_new_cache_can_be_opened_by_several_workers_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sqlite3, "connect", partial(sqlite3.connect, factory=SlowToLook))
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        sizes = pool.map(lambda _: len(ResponseCache(tmp_path / "c.sqlite")), range(3))
+        assert list(sizes) == [0, 0, 0]
 
 
 def test_uncached_latency_swaps_live_wait_for_stored_wait() -> None:
