@@ -1,0 +1,197 @@
+[
+ {
+  "id": "showroom",
+  "customer": "Larkspur Interiors (show home)",
+  "number": "INV-1041",
+  "date": "12 Jan 2026",
+  "lines": [
+   {
+    "text": "suffolk essential P10 oak prefin clear etched 30\" x 78\"",
+    "qty": 2,
+    "price": 155.0,
+    "expect": [
+     "EPFGOSUFP1030"
+    ]
+   },
+   {
+    "text": "palermo essential 1 light prefin oak clr glass 762",
+    "qty": 2,
+    "price": 170.0,
+    "expect": [
+     "EPFGOPAL1L30"
+    ]
+   },
+   {
+    "text": "vancouver ash grey 33 x 78",
+    "qty": 4,
+    "price": 142.0,
+    "expect": [
+     "ASHVAN33"
+    ]
+   },
+   {
+    "text": "ely oak prefin 6 light or 5 light, 27 x 78",
+    "qty": 1,
+    "price": 185.0,
+    "expect": [
+     "DEA-ELY-PREFINISHED-OAK-5L-GLASS-686x1981x35",
+     "DEA-ELY-PREFINISHED-OAK-6L-GLASS-686x1981x35"
+    ]
+   },
+   {
+    "text": "brixton black industrial tinted glass 2ft6",
+    "qty": 1,
+    "price": 236.0,
+    "expect": [
+     "DEA-BRIXTON-PREFINISHED-BLACK-INDUSTRIAL-TINTED-GLASS-762x1981x35"
+    ]
+   },
+   {
+    "text": "kensington walnut 762x1981 glazed",
+    "qty": 1,
+    "price": 214.0,
+    "expect": [
+     "DEA-KENSINGTON-PREFINISHED-WALNUT-GLASS-762x1981x35"
+    ]
+   },
+   {
+    "text": "montreal ash grey 762 x 1981",
+    "qty": 2,
+    "price": 151.0,
+    "expect": [
+     "DEA-MONTREAL-PREFINISHED-DARK-ASH-GREY-762x1981x35",
+     "DEA-MONTREAL-PREFINISHED-LIGHT-ASH-GREY-762x1981x35"
+    ]
+   },
+   {
+    "text": "composite front door anthracite 920 x 2100 LH",
+    "qty": 1,
+    "price": 690.0,
+    "expect": []
+   }
+  ]
+ },
+ {
+  "id": "refit",
+  "customer": "Bramble Row (house refit)",
+  "number": "INV-1042",
+  "date": "19 Jan 2026",
+  "lines": [
+   {
+    "text": "mexicano oak prefin 1981 x 762",
+    "qty": 3,
+    "price": 118.0,
+    "expect": [
+     "PFOMEX30"
+    ]
+   },
+   {
+    "text": "mexicano oak prefin FD30 30in x 78in for kitchen",
+    "qty": 1,
+    "price": 164.0,
+    "expect": [
+     "PFOMEXFC30"
+    ]
+   },
+   {
+    "text": "ely oak prefin glzd 27 x 78",
+    "qty": 1,
+    "price": 172.0,
+    "expect": [
+     "DEA-ELY-1L-PREFINISHED-FULL-GLASS-OAK-686x1981x35",
+     "DEA-ELY-1SL-PREFINISHED-OAK-GLASS-686x1981x35"
+    ]
+   },
+   {
+    "text": "belize oak unfin glazed 1 lite 2'6 x 6'6",
+    "qty": 1,
+    "price": 149.0,
+    "expect": [
+     "OBELG30"
+    ]
+   },
+   {
+    "text": "3in ball bearing hinges sat chrome (pr)",
+    "qty": 9,
+    "price": 6.5,
+    "expect": []
+   },
+   {
+    "text": "mortice latch 3in + lever on rose pack SSS",
+    "qty": 6,
+    "price": 14.0,
+    "expect": []
+   },
+   {
+    "text": "delivery to site - tail lift needed",
+    "qty": 1,
+    "price": 45.0,
+    "expect": []
+   }
+  ]
+ },
+ {
+  "id": "flats",
+  "customer": "Copperfield Flats (six units)",
+  "number": "INV-1043",
+  "date": "2 Feb 2026",
+  "lines": [
+   {
+    "text": "wht primed shaker 4 panel 762 x 1981",
+    "qty": 12,
+    "price": 96.0,
+    "expect": [
+     "WFSHAKER4P30"
+    ]
+   },
+   {
+    "text": "coventry white FD30 838x1981x44 flat entrance",
+    "qty": 6,
+    "price": 158.0,
+    "expect": [
+     "DEA-COVENTRY-WHITE-FD30-838x1981x45"
+    ]
+   },
+   {
+    "text": "mexicano wht primed 762x1981 cut down to 1900",
+    "qty": 2,
+    "price": 104.0,
+    "expect": [
+     "WFMEX30"
+    ]
+   },
+   {
+    "text": "canterbury 4p white 27in, one needs trimming at bottom",
+    "qty": 4,
+    "price": 99.0,
+    "expect": [
+     "WFCAN4P27"
+    ]
+   },
+   {
+    "text": "white door 30in for cupboard, same as last time",
+    "qty": 1,
+    "price": 80.0,
+    "expect": []
+   },
+   {
+    "text": "oak fire door 33in, customer to confirm style",
+    "qty": 2,
+    "price": 170.0,
+    "expect": []
+   },
+   {
+    "text": "door lining set softwood 32 x 132 loose stops",
+    "qty": 12,
+    "price": 24.0,
+    "expect": []
+   },
+   {
+    "text": "fit 24no. doors inc. hardware",
+    "qty": 1,
+    "price": 1080.0,
+    "expect": []
+   }
+  ]
+ }
+]

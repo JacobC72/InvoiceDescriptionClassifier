@@ -265,7 +265,7 @@ file is the short operational view, and the two are kept consistent.
       94 -> 94. 3 of 4 dev configurations used
 - [x] Phase 7: retrain → gate → promote command (`resolver.learn.promote`: manifest, ONNX
       export; 24 Dec 2026). Real run on configuration 3: **not promoted**, 83 / 94 / 91 unchanged
-- [ ] Demo page for the portfolio site (`demo/`, recorded answers)
+- [ ] Demo page for the portfolio site (`demo/`, recorded answers): built, waiting for the user's review
 - [ ] README demo (GIF of the demo page), after the user approves the page
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
@@ -326,7 +326,9 @@ These need a decision (via `/replan` where they change the plan):
    a resemblance test (see Decisions).
 
 ## Next task
-**Build the demo page (`demo/`).** At most $0.05 of API calls.
+**Build the demo page (`demo/`).** Built 27 Dec 2026 (criteria 1-3 met, $0.011); **waiting for the user to
+look at it and ask for changes or approve it** (criterion 4). Then tick it and make the README GIF.
+To look: `uv run python -m http.server 8791 --directory demo`, then http://localhost:8791.
 A standalone page for the user's portfolio site: it introduces the product, says how to use it, and shows
 example invoices. Out of scope: CSV, Xero, ironmongery, the live reviewer page.
 1. Write about 3 example invoices (about 25 lines in all). Lines are invented, name real catalogue
@@ -345,6 +347,8 @@ Done when:
 4. The user has looked at the page and approved it.
 
 Gotchas:
+- Demo: after changing `demo/invoices.json`, run `uv run python scripts/record_demo.py` (cached lines are
+  free). Never edit `demo/answers.js` by hand. A miss stays on show, marked "Wrong answer".
 - **The repo is public: every push is published.** Run the tests here before pushing, because the
   invoice-text test skips in CI. Commit with the GitHub no-reply address (set in this repo's config).
 - Commit hashes quoted from before 26 Dec 2026 don't exist in the public repo: every hash changed.

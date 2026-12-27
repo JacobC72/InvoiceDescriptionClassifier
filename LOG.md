@@ -705,3 +705,14 @@ Decided (the user): precision is accepted as written up; the demo replays record
 self-contained `demo/` folder; its lines are invented but name real catalogue products. The README GIF
 comes after the page, and stage 2 after that.
 Next: build the demo page.
+
+## 2026-12-27 · Demo page built (waiting for review)
+Did: `demo/`: a static page with an intro, how-to, three invented invoices (23 lines) and the published
+results. `scripts/record_demo.py` runs the lines through `Resolver` and saves the answers the page replays.
+Right codes were written down before recording, except the Ely 5L/6L line, whose two codes were filled in
+after the first recording because the lookup had used the wrong pattern.
+Result: 12 ASSIGN, 2 REVIEW, 9 NO_MATCH; 1 miss (the glazed Ely line), marked on the page.
+Checked: headless Edge at 1280, 800 and 375 px, keyboard only for the main flow: no errors, no sideways
+scroll, no requests to other hosts. `tests/test_demo.py` checks the answers against the recording.
+Spend: $0.011 (total $1.550).
+Next: the user reviews the page.
