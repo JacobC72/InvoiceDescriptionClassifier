@@ -716,3 +716,13 @@ Checked: headless Edge at 1280, 800 and 375 px, keyboard only for the main flow:
 scroll, no requests to other hosts. `tests/test_demo.py` checks the answers against the recording.
 Spend: $0.011 (total $1.550).
 Next: the user reviews the page.
+
+## 2026-12-27 · Demo page approved, README GIF added
+Did: The user approved the demo page. `scripts/demo_gif.py` films it into `docs/demo.gif`, now in the README.
+Hard-coded colours moved to the settings at the top of `demo/style.css`, because the user may recolour the
+page to match their portfolio site.
+Fixed: "Start again" showed before anything had run (the button style overrode `hidden`). The first browser
+check missed it; filming the page showed it.
+Also fixed: `ResponseCache` could fail when several workers opened a brand-new cache at once ("duplicate
+column name"). It showed up as one random failure in the drift tests. A new test forces the overlap.
+Next: stage 2 (ironmongery), blocked on the suppliers and whether they publish codes.

@@ -265,8 +265,8 @@ file is the short operational view, and the two are kept consistent.
       94 -> 94. 3 of 4 dev configurations used
 - [x] Phase 7: retrain → gate → promote command (`resolver.learn.promote`: manifest, ONNX
       export; 24 Dec 2026). Real run on configuration 3: **not promoted**, 83 / 94 / 91 unchanged
-- [ ] Demo page for the portfolio site (`demo/`, recorded answers): built, waiting for the user's review
-- [ ] README demo (GIF of the demo page), after the user approves the page
+- [x] Demo page for the portfolio site (`demo/`, recorded answers; the user approved it 27 Dec 2026)
+- [x] README demo (`docs/demo.gif`, made by `scripts/demo_gif.py`; 27 Dec 2026)
 - [ ] Stage 2+ (non-door families, ironmongery likely first): order from the inventory, by
       lines. Each needs a catalogue, so it's blocked on open question 7. Stays after phase 7
       unless that answer arrives early.
@@ -326,27 +326,20 @@ These need a decision (via `/replan` where they change the plan):
    a resemblance test (see Decisions).
 
 ## Next task
-**Build the demo page (`demo/`).** Built 27 Dec 2026 (criteria 1-3 met, $0.011); **waiting for the user to
-look at it and ask for changes or approve it** (criterion 4). Then tick it and make the README GIF.
-To look: `uv run python -m http.server 8791 --directory demo`, then http://localhost:8791.
-A standalone page for the user's portfolio site: it introduces the product, says how to use it, and shows
-example invoices. Out of scope: CSV, Xero, ironmongery, the live reviewer page.
-1. Write about 3 example invoices (about 25 lines in all). Lines are invented, name real catalogue
-   products, and include some that aren't doors. Customers and prices are invented too.
-2. Record the service's answers with a script that uses `Resolver`, and save them for the page to replay.
-   Don't swap lines to hide mistakes.
-3. The page: intro, how to use it, an invoice picker, and an invoice table (Item, Description, Qty, Price,
-   Amount) in our own styling. "Find codes" fills Item: ASSIGN shows the code, REVIEW offers the options,
-   NO_MATCH says so. An info button gives the reason, using only what the service returned.
-4. The page says that the invoices are invented and the answers recorded.
+**Stage 2 research: ironmongery (locks, handles, hinges).** Blocked on open question 7: the user is finding
+out which suppliers are on the invoices and whether they publish product codes. Don't build until then.
 
 Done when:
-1. The page works from a plain static server, on desktop and mobile widths, and with a keyboard.
-2. The examples show ASSIGN, REVIEW and NO_MATCH, including at least one miss.
-3. A test checks that every answer shown is the recorded service output.
-4. The user has looked at the page and approved it.
+1. The main ironmongery suppliers are named, each with "publishes codes" or "doesn't".
+2. The user has chosen the first family and supplier to cover, recorded through `/replan`.
+3. This section is rewritten as the catalogue task for that family.
+
+The user may recolour the demo page first, to match their portfolio site (see the first gotcha).
 
 Gotchas:
+- Recolouring the demo: change `--door` and `--tag` at the top of `demo/style.css`, then the neutrals, and
+  the two colours in `demo/icon.svg`. Then run `uv run --script scripts/demo_gif.py` to remake the GIF
+  (needs Microsoft Edge).
 - Demo: after changing `demo/invoices.json`, run `uv run python scripts/record_demo.py` (cached lines are
   free). Never edit `demo/answers.js` by hand. A miss stays on show, marked "Wrong answer".
 - **The repo is public: every push is published.** Run the tests here before pushing, because the
@@ -424,7 +417,7 @@ Gotchas:
   app needs `uv sync --group tools` (Streamlit), as plain `uv sync` removes it. After
   moving the folder, run `uv run pre-commit install` or commits fail with "pre-commit not
   found".
-- Spend is $1.539 of the $4 cap ($1 per run by default). The backfill cost $0.880, the test
+- Spend is $1.550 of the $4 cap ($1 per run by default). The backfill cost $0.880, the test
   run $0.087, the drift test $0.080. The Anthropic Console is ground truth (one ~$0.0004 call from the first paid run isn't in the ledger).
 - Judge noise: the pick changes on 8 of 155 dev lines between runs, so a difference worth
   less than ~5% of lines is noise.

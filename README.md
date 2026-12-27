@@ -18,6 +18,11 @@ _The answers are the service's real output, recorded on 26 December 2026. The li
 real invoice text is never published, and I chose them to show each kind of answer, so they say nothing
 about accuracy. The results below do._
 
+![The demo page: Find codes fills in the product code for each invoice line, and a person picks from three options on the line it isn't sure about](docs/demo.gif)
+
+_The demo page, replaying recorded answers for an invented invoice. To try it, open
+[`demo/index.html`](demo/index.html) from a copy of this repo; it needs no server or API key._
+
 ## Results
 
 Measured once on 153 hand-labelled door lines from the newest invoices, with everything frozen
@@ -73,7 +78,7 @@ flowchart TD
 - **It works without the LLM.** If the API fails or the budget runs out, rules and retrieval still
   answer, but such a line is never assigned automatically.
 - **Spend is capped in code.** Every call is checked against a hard cap and cached. The whole project
-  has cost $1.54 so far.
+  has cost $1.55 so far.
 
 What each part adds, on the 96 dev lines that have a code:
 
@@ -193,6 +198,7 @@ src/resolver/           v2 package
 catalogue/              door catalogue v1 (3,822 variants) + manifest + data card
 eval/                   labelling guidelines (the labelled lines are private)
 notebooks/              analytics on the backfilled invoices
+demo/                   the demo page (static, recorded answers)
 tests/                  v2 tests, characterisation tests of the v1 parser, a PII guard
 docs/                   results, calibration, learning loop, drift test, v1 audit, plan
 legacy/classifier/      v1 category classifier (scripts, FastAPI demo, notebooks, reports)
